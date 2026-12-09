@@ -1,0 +1,364 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile isolated per authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserMembership": {
+      "title": "UserMembership",
+      "description": "Index of messes a user belongs to.",
+      "type": "object",
+      "properties": {
+        "messId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "messName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["manager", "member"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["messId", "messName", "role", "joinedAt"]
+    },
+    "InviteLookup": {
+      "title": "InviteLookup",
+      "description": "Maps a 6-8 character invite code to a mess ID for joining.",
+      "type": "object",
+      "properties": {
+        "messId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "messName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "managerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["messId", "messName", "managerUid", "createdAt"]
+    },
+    "Mess": {
+      "title": "Mess",
+      "description": "Top-level shared mess workspace configuration and weighted meal definitions.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "inviteCode": { "type": "string", "minLength": 4, "maxLength": 12, "pattern": "^[A-Z0-9]+$" },
+        "managerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "currency": { "type": "string", "minLength": 1, "maxLength": 6 },
+        "language": { "type": "string", "enum": ["bilingual", "en", "bn"] },
+        "activeMonth": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "mealCutoffEnabled": { "type": "boolean" },
+        "lockPastMealEdits": { "type": "boolean" },
+        "lunchCutoffHour": { "type": "number" },
+        "dinnerCutoffHour": { "type": "number" },
+        "mealTypes": { "type": "array", "description": "Bounded list (max 12) of weighted meal types." },
+        "fixedBillTemplates": { "type": "array", "description": "Optional bounded list (max 20) of recurring monthly fixed bill templates." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name",
+        "inviteCode",
+        "managerUid",
+        "currency",
+        "language",
+        "activeMonth",
+        "mealCutoffEnabled",
+        "lunchCutoffHour",
+        "dinnerCutoffHour",
+        "mealTypes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MessMember": {
+      "title": "MessMember",
+      "description": "Member belonging to a mess (no PII fields stored here).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "role": { "type": "string", "enum": ["manager", "member"] },
+        "active": { "type": "boolean" },
+        "isOfflineMember": { "type": "boolean" },
+        "exemptFromFixedBills": { "type": "boolean" },
+        "defaultLunchTypeId": { "type": "string", "maxLength": 40 },
+        "defaultDinnerTypeId": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "active", "isOfflineMember", "createdAt", "updatedAt"]
+    },
+    "MonthCycle": {
+      "title": "MonthCycle",
+      "description": "Monthly accounting cycle (open or locked).",
+      "type": "object",
+      "properties": {
+        "monthId": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "status": { "type": "string", "enum": ["open", "locked"] },
+        "openingCarryForward": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["monthId", "status", "openingCarryForward", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "BazaarEntry": {
+      "title": "BazaarEntry",
+      "description": "Self-service grocery/bazaar entry paid by a member.",
+      "type": "object",
+      "properties": {
+        "memberId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "amount": { "type": "number" },
+        "note": { "type": "string", "maxLength": 300 },
+        "items": { "type": "array", "description": "Optional itemized list (<= 40 items) with name, quantity, price." },
+        "category": { "type": "string", "enum": ["daily_bazaar", "rice_oil_bulk", "spices_gas", "other"] },
+        "status": { "type": "string", "enum": ["approved", "flagged"] },
+        "flagReason": { "type": "string", "maxLength": 200 },
+        "flaggedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "flaggedByName": { "type": "string", "maxLength": 60 },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "memberId",
+        "memberName",
+        "date",
+        "amount",
+        "note",
+        "category",
+        "status",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyMenu": {
+      "title": "DailyMenu",
+      "description": "Default lunch and dinner dish types cooked on a specific date.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "lunchTypeId": { "type": "string", "maxLength": 40 },
+        "dinnerTypeId": { "type": "string", "maxLength": 40 },
+        "note": { "type": "string", "maxLength": 160 },
+        "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "lunchTypeId", "dinnerTypeId", "updatedByUid", "updatedAt"]
+    },
+    "MealLog": {
+      "title": "MealLog",
+      "description": "Daily weighted meal selections for one member on one date.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "memberId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lunchTypeId": { "type": "string", "maxLength": 40 },
+        "lunchQty": { "type": "number" },
+        "dinnerTypeId": { "type": "string", "maxLength": 40 },
+        "dinnerQty": { "type": "number" },
+        "breakfastQty": { "type": "number" },
+        "guestWeight": { "type": "number" },
+        "guestNote": { "type": "string", "maxLength": 120 },
+        "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "date",
+        "memberId",
+        "lunchTypeId",
+        "lunchQty",
+        "dinnerTypeId",
+        "dinnerQty",
+        "breakfastQty",
+        "guestWeight",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FixedBill": {
+      "title": "FixedBill",
+      "description": "Shared monthly utility/fixed bill split equally or by custom per-member amounts across active members.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "amount": { "type": "number" },
+        "paidByMemberId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "paidByName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "category": { "type": "string", "enum": ["rent", "cook", "gas", "electricity", "wifi", "water", "other"] },
+        "splitMode": { "type": "string", "enum": ["equal", "custom"] },
+        "customShares": { "type": "array", "description": "Optional bounded list (max 30) of per-member custom share amounts ({ memberId, amount })." },
+        "excludedMemberIds": { "type": "array", "description": "Optional bounded list (max 30) of member IDs exempt from this bill." },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "amount", "paidByMemberId", "paidByName", "category", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "SharedItem": {
+      "title": "SharedItem",
+      "description": "Self-only shared non-food mess supply expense split equally across active members.",
+      "type": "object",
+      "properties": {
+        "memberId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "amount": { "type": "number" },
+        "note": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "enum": ["cleaning", "pest_control", "kitchen_supplies", "household", "other"] },
+        "status": { "type": "string", "enum": ["approved", "flagged"] },
+        "flagReason": { "type": "string", "maxLength": 200 },
+        "flaggedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "flaggedByName": { "type": "string", "maxLength": 60 },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberId", "memberName", "date", "title", "amount", "note", "category", "status", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Deposit": {
+      "title": "Deposit",
+      "description": "Advance cash deposit handed to the mess pool by a member.",
+      "type": "object",
+      "properties": {
+        "memberId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "amount": { "type": "number" },
+        "note": { "type": "string", "maxLength": 200 },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberId", "memberName", "date", "amount", "note", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "SettlementTransfer": {
+      "title": "SettlementTransfer",
+      "description": "Peer-to-peer month-end settlement transfer status.",
+      "type": "object",
+      "properties": {
+        "fromMemberId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "toMemberId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "sent", "confirmed"] },
+        "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "fromMemberId",
+        "fromName",
+        "toMemberId",
+        "toName",
+        "amount",
+        "status",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only audit trail for bazaar, fixed bill, and month lock changes.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "summary", "actorUid", "actorName", "createdAt"]
+    },
+    "BazaarSchedule": {
+      "title": "BazaarSchedule",
+      "description": "Randomized monthly bazaar turn schedule per member.",
+      "type": "object",
+      "properties": {
+        "monthId": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "datesPerTurn": { "type": "number" },
+        "maxPeoplePerDate": { "type": "number" },
+        "quotas": { "type": "array", "description": "Per-member turn and dates-per-turn configuration (<= 30)." },
+        "assignments": { "type": "array", "description": "Scheduled date assignments (<= 62)." },
+        "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["monthId", "datesPerTurn", "maxPeoplePerDate", "quotas", "assignments", "updatedByUid", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private profile for the authenticated user."
+    },
+    "/users/{userId}/memberships/{messId}": {
+      "schema": { "$ref": "#/entities/UserMembership" },
+      "description": "Mess membership index owned by the user."
+    },
+    "/invites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/InviteLookup" },
+      "description": "Invite code lookup mapping code to messId."
+    },
+    "/messes/{messId}": {
+      "schema": { "$ref": "#/entities/Mess" },
+      "description": "Mess workspace configuration and weighted meal types."
+    },
+    "/messes/{messId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/MessMember" },
+      "description": "Members of the mess (real users and manager-added offline roommates)."
+    },
+    "/messes/{messId}/months/{monthId}": {
+      "schema": { "$ref": "#/entities/MonthCycle" },
+      "description": "Monthly accounting cycle state."
+    },
+    "/messes/{messId}/months/{monthId}/bazaar/{entryId}": {
+      "schema": { "$ref": "#/entities/BazaarEntry" },
+      "description": "Self-service bazaar expense entries."
+    },
+    "/messes/{messId}/months/{monthId}/bazaarSchedule/{scheduleId}": {
+      "schema": { "$ref": "#/entities/BazaarSchedule" },
+      "description": "Randomized monthly bazaar rotation plan."
+    },
+    "/messes/{messId}/months/{monthId}/dailyMenus/{dateId}": {
+      "schema": { "$ref": "#/entities/DailyMenu" },
+      "description": "Daily default lunch and dinner menu selections."
+    },
+    "/messes/{messId}/months/{monthId}/mealLogs/{logId}": {
+      "schema": { "$ref": "#/entities/MealLog" },
+      "description": "Per-member daily meal counts and dish weights."
+    },
+    "/messes/{messId}/months/{monthId}/fixedBills/{billId}": {
+      "schema": { "$ref": "#/entities/FixedBill" },
+      "description": "Shared fixed bills for the month."
+    },
+    "/messes/{messId}/months/{monthId}/sharedItems/{itemId}": {
+      "schema": { "$ref": "#/entities/SharedItem" },
+      "description": "Shared whole-mess supplies (cleanser, pesticide, etc.) split equally across active members."
+    },
+    "/messes/{messId}/months/{monthId}/deposits/{depositId}": {
+      "schema": { "$ref": "#/entities/Deposit" },
+      "description": "Advance deposits contributed by members."
+    },
+    "/messes/{messId}/months/{monthId}/settlements/{settlementId}": {
+      "schema": { "$ref": "#/entities/SettlementTransfer" },
+      "description": "Month-end minimum transfer settlement checklist."
+    },
+    "/messes/{messId}/months/{monthId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable append-only audit log for transparency."
+    }
+  }
+}

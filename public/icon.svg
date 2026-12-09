@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#04635d" />
+  <!-- Arched Handle -->
+  <path
+    d="M188 228C188 188 218.4 156 256 156C293.6 156 324 188 324 228"
+    stroke="#ffffff"
+    stroke-width="28"
+    stroke-linecap="round"
+  />
+  <!-- Basket Rim -->
+  <rect x="114" y="220" width="284" height="28" rx="6" fill="#ffffff" />
+  <!-- Basket Outline -->
+  <path
+    d="M144 248L162 362H350L368 248"
+    stroke="#ffffff"
+    stroke-width="26"
+    stroke-linejoin="round"
+  />
+  <!-- Two Horizontal Ledger Bars -->
+  <rect x="192" y="274" width="128" height="22" rx="4" fill="#ffffff" />
+  <rect x="192" y="314" width="128" height="22" rx="4" fill="#ffffff" />
+</svg>
