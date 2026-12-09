@@ -586,8 +586,10 @@ service cloud.firestore {
           allow delete: if isValidId(messId) && isMonthStr(monthId) && isValidId(entryId) &&
             isMessMember(messId) &&
             isMonthOpen(messId, monthId) &&
-            existing().createdByUid == request.auth.uid &&
-            existing().memberId == request.auth.uid;
+            (
+              (existing().createdByUid == request.auth.uid && existing().memberId == request.auth.uid) ||
+              isMessManager(messId)
+            );
         }
 
         // Inbuilt Random Bazaar Schedule Plan
@@ -638,7 +640,8 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly([
               'lunchTypeId', 'dinnerTypeId', 'note', 'updatedByUid', 'updatedAt'
             ]);
-          allow delete: if false;
+          allow delete: if isValidId(messId) && isMonthStr(monthId) && isDateStr(dateId) &&
+            isMessManager(messId) && isMonthOpen(messId, monthId);
         }
 
         // Daily Weighted Meal Logs
@@ -744,8 +747,10 @@ service cloud.firestore {
           allow delete: if isValidId(messId) && isMonthStr(monthId) && isValidId(itemId) &&
             isMessMember(messId) &&
             isMonthOpen(messId, monthId) &&
-            existing().createdByUid == request.auth.uid &&
-            existing().memberId == request.auth.uid;
+            (
+              (existing().createdByUid == request.auth.uid && existing().memberId == request.auth.uid) ||
+              isMessManager(messId)
+            );
         }
 
         // STRICT SELF-ONLY Advance Deposits: Logged-in user can ONLY enter/edit/delete their OWN deposits
@@ -776,8 +781,10 @@ service cloud.firestore {
           allow delete: if isValidId(messId) && isMonthStr(monthId) && isValidId(depositId) &&
             isMessMember(messId) &&
             isMonthOpen(messId, monthId) &&
-            existing().createdByUid == request.auth.uid &&
-            existing().memberId == request.auth.uid;
+            (
+              (existing().createdByUid == request.auth.uid && existing().memberId == request.auth.uid) ||
+              isMessManager(messId)
+            );
         }
 
         // Settlement Transfers (Peer payment checklist)

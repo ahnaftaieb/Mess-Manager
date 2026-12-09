@@ -1309,6 +1309,7 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
                         !isLocked &&
                         entry.createdByUid === actor.uid &&
                         entry.memberId === actor.uid;
+                      const canDeleteEntry = !isLocked && (isOwnEntry || isManager);
                       const isFlagged = entry.status === 'flagged';
                       const items = entry.items || [];
                       const hasItems = items.length > 0;
@@ -1475,59 +1476,60 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
                                   </button>
 
                                   {isOwnEntry && (
-                                    <>
-                                      <button
-                                        type="button"
-                                        onClick={() => onEditBazaar(entry)}
-                                        title="Edit my entry"
-                                        className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
-                                      >
-                                        <Edit2 className="w-3.5 h-3.5" />
-                                      </button>
-                                      {confirmDeleteKey === `bazaar:${entry.id}` ? (
-                                        <div className="inline-flex items-center gap-1">
-                                          <button
-                                            type="button"
-                                            disabled={deletingKey === `bazaar:${entry.id}`}
-                                            onClick={async () => {
-                                              const key = `bazaar:${entry.id}`;
-                                              setDeletingKey(key);
-                                              try {
-                                                await deleteBazaarEntry({
-                                                  messId: mess.id,
-                                                  monthId: month.monthId,
-                                                  entry,
-                                                  actor,
-                                                  actorName,
-                                                });
-                                                setConfirmDeleteKey(null);
-                                              } finally {
-                                                setDeletingKey(null);
-                                              }
-                                            }}
-                                            className="min-h-[34px] px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
-                                          >
-                                            {deletingKey === `bazaar:${entry.id}` ? 'Deleting...' : 'Confirm'}
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => setConfirmDeleteKey(null)}
-                                            className="min-h-[34px] px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-                                          >
-                                            Cancel
-                                          </button>
-                                        </div>
-                                      ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => onEditBazaar(entry)}
+                                      title="Edit my entry"
+                                      className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+                                    >
+                                      <Edit2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+
+                                  {canDeleteEntry && (
+                                    confirmDeleteKey === `bazaar:${entry.id}` ? (
+                                      <div className="inline-flex items-center gap-1">
                                         <button
                                           type="button"
-                                          onClick={() => setConfirmDeleteKey(`bazaar:${entry.id}`)}
-                                          title="Delete my entry"
-                                          className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600 cursor-pointer"
+                                          disabled={deletingKey === `bazaar:${entry.id}`}
+                                          onClick={async () => {
+                                            const key = `bazaar:${entry.id}`;
+                                            setDeletingKey(key);
+                                            try {
+                                              await deleteBazaarEntry({
+                                                messId: mess.id,
+                                                monthId: month.monthId,
+                                                entry,
+                                                actor,
+                                                actorName,
+                                              });
+                                              setConfirmDeleteKey(null);
+                                            } finally {
+                                              setDeletingKey(null);
+                                            }
+                                          }}
+                                          className="min-h-[34px] px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
                                         >
-                                          <Trash2 className="w-3.5 h-3.5" />
+                                          {deletingKey === `bazaar:${entry.id}` ? 'Deleting...' : 'Confirm'}
                                         </button>
-                                      )}
-                                    </>
+                                        <button
+                                          type="button"
+                                          onClick={() => setConfirmDeleteKey(null)}
+                                          className="min-h-[34px] px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                                        >
+                                          Cancel
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteKey(`bazaar:${entry.id}`)}
+                                        title={isOwnEntry ? 'Delete my entry' : 'Clear bazaar entry (Manager)'}
+                                        className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600 cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    )
                                   )}
                                 </div>
 

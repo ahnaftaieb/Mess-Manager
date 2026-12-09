@@ -146,10 +146,10 @@ export const SettlementTab: React.FC<SettlementTabProps> = ({
   return (
     <div className="space-y-6">
       {/* Month Lock & Export Header */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 print:border-0 print:p-0 print:pb-3">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 print:bg-white print:text-slate-900 print:border-0 print:p-0 print:pb-2">
         <div className="space-y-1">
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-            <span className="font-semibold text-slate-700 dark:text-slate-200 print:inline hidden">
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400 print:text-slate-600">
+            <span className="font-semibold text-slate-700 dark:text-slate-200 print:text-slate-900 print:inline hidden">
               {mess.name} ·
             </span>
             <span>{month ? formatMonthLabel(month.monthId) : ''}</span>
@@ -157,14 +157,14 @@ export const SettlementTab: React.FC<SettlementTabProps> = ({
             <span
               className={
                 isLocked
-                  ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-teal-700 dark:text-teal-400'
+                  ? 'text-amber-600 dark:text-amber-400 print:text-amber-700'
+                  : 'text-teal-700 dark:text-teal-400 print:text-teal-700'
               }
             >
               {isLocked ? 'Locked & Finalized' : 'Open Cycle (Live)'}
             </span>
           </div>
-          <h2 className="font-display text-xl font-bold text-slate-900 dark:text-slate-100">
+          <h2 className="font-display text-xl font-bold text-slate-900 dark:text-slate-100 print:text-slate-900 print:text-lg">
             {t.settlementTitle}
           </h2>
         </div>
@@ -219,8 +219,14 @@ export const SettlementTab: React.FC<SettlementTabProps> = ({
       {(isManager ||
         Math.abs(month?.openingCarryForward || 0) > 0.01 ||
         Boolean(month?.notes?.trim())) && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <section
+          className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3 print:bg-white print:text-slate-900 print:border-slate-300 print:rounded-lg print:p-3 ${
+            Math.abs(month?.openingCarryForward || 0) <= 0.01 && !month?.notes?.trim()
+              ? 'print:hidden'
+              : ''
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
             <div>
               <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Opening Carry-Forward &amp; Month Notes
@@ -237,8 +243,8 @@ export const SettlementTab: React.FC<SettlementTabProps> = ({
             )}
           </div>
 
-          {isManager && !isLocked ? (
-            <form onSubmit={handleSaveMeta} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          {isManager && !isLocked && (
+            <form onSubmit={handleSaveMeta} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end print:hidden">
               <div className="md:col-span-3">
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                   Opening Cash ({mess.currency})
@@ -264,7 +270,7 @@ export const SettlementTab: React.FC<SettlementTabProps> = ({
                   className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
                 />
               </div>
-              <div className="md:col-span-2 print:hidden">
+              <div className="md:col-span-2">
                 <button
                   type="submit"
                   disabled={savingMeta}
@@ -275,8 +281,14 @@ export const SettlementTab: React.FC<SettlementTabProps> = ({
                 </button>
               </div>
             </form>
-          ) : (
-            <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm text-slate-700 dark:text-slate-200">
+          )}
+
+          {(Math.abs(month?.openingCarryForward || 0) > 0.01 || Boolean(month?.notes?.trim())) && (
+            <div
+              className={`flex-wrap items-center gap-4 text-xs sm:text-sm text-slate-700 dark:text-slate-200 print:text-slate-800 ${
+                isManager && !isLocked ? 'hidden print:flex' : 'flex'
+              }`}
+            >
               {Math.abs(month?.openingCarryForward || 0) > 0.01 && (
                 <span>
                   Opening Carry-Forward:{' '}
@@ -286,7 +298,9 @@ export const SettlementTab: React.FC<SettlementTabProps> = ({
                 </span>
               )}
               {month?.notes?.trim() && (
-                <span className="text-slate-600 dark:text-slate-300">{month.notes}</span>
+                <span className="text-slate-600 dark:text-slate-300 print:text-slate-700">
+                  Note: {month.notes}
+                </span>
               )}
             </div>
           )}
@@ -294,12 +308,12 @@ export const SettlementTab: React.FC<SettlementTabProps> = ({
       )}
 
       {/* Complete Final Output Table with Separate Columns for Each Fixed Expense & Paid Breakdown */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden print:border-slate-300">
-        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800">
-          <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden print:bg-white print:text-slate-900 print:border-slate-300 print:rounded-lg print:overflow-visible">
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 print:px-3 print:py-2.5 print:border-slate-300">
+          <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100 print:text-slate-900 print:text-sm">
             {t.finalStatement}
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-slate-500 dark:text-slate-400 print:text-slate-600 print:text-[11px]">
             Weighted Meal Rate: {formatCurrency(calc.weightedMealRate, mess.currency)} / 1.00 unit ·{' '}
             {calc.totalFixedBills > 0
               ? `Fixed Bills: ${formatCurrency(calc.totalFixedBills, mess.currency)} (${
@@ -314,54 +328,80 @@ export const SettlementTab: React.FC<SettlementTabProps> = ({
           </p>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+        <div className="overflow-x-auto print:overflow-visible">
+          <table className="w-full text-left border-collapse print:table-auto">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-slate-800/40">
-                <th className="sticky left-0 z-10 bg-slate-50 dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_-3px_rgba(15,23,42,0.12)] py-3 px-5 whitespace-nowrap print:static print:border-r-0 print:shadow-none">
+              <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-slate-800/40 print:bg-slate-100 print:text-slate-700 print:border-slate-300 print:text-[9.5px] print:leading-tight">
+                <th className="sticky left-0 z-10 bg-slate-50 dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_-3px_rgba(15,23,42,0.12)] py-3 px-5 whitespace-nowrap print:static print:bg-slate-100 print:text-slate-800 print:border-r-0 print:shadow-none print:py-1.5 print:px-1.5 print:whitespace-normal">
                   {t.member}
                 </th>
-                <th className="py-3 px-3 text-right whitespace-nowrap">Meals (Wt)</th>
-                <th className="py-3 px-3 text-right whitespace-nowrap">Meal Cost</th>
+                <th className="py-3 px-3 text-right whitespace-nowrap print:py-1.5 print:px-1.5 print:whitespace-normal">
+                  Meals (Wt)
+                </th>
+                <th className="py-3 px-3 text-right whitespace-nowrap print:py-1.5 print:px-1.5 print:whitespace-normal">
+                  Meal Cost
+                </th>
                 {calc.fixedBills.map((bill) => {
                   const shortTitle = bill.title.split('·')[0].trim();
                   const isUnpaid =
                     !bill.paidByMemberId || bill.paidByMemberId === UNPAID_FIXED_BILL_ID;
                   return (
-                    <th key={bill.id} className="py-3 px-3 text-right whitespace-nowrap">
-                      <div className="font-medium text-slate-700 dark:text-slate-200">
+                    <th
+                      key={bill.id}
+                      className="py-3 px-3 text-right whitespace-nowrap print:py-1.5 print:px-1.5 print:whitespace-normal"
+                    >
+                      <div className="font-medium text-slate-700 dark:text-slate-200 print:text-slate-800">
                         {shortTitle}
                       </div>
-                      <div className="text-[10px] font-normal text-slate-400">
+                      <div className="text-[10px] font-normal text-slate-400 print:text-[8.5px] print:text-slate-500">
                         {isUnpaid ? 'To Be Paid' : `Paid: ${bill.paidByName}`}
                       </div>
                     </th>
                   );
                 })}
-                <th className="py-3 px-3 text-right whitespace-nowrap">Fixed Total</th>
+                <th className="py-3 px-3 text-right whitespace-nowrap print:py-1.5 print:px-1.5 print:whitespace-normal">
+                  Fixed Total
+                </th>
                 {calc.totalSharedItemsApproved > 0 && (
-                  <th className="py-3 px-3 text-right whitespace-nowrap">Shared Items</th>
+                  <th className="py-3 px-3 text-right whitespace-nowrap print:py-1.5 print:px-1.5 print:whitespace-normal">
+                    Shared Items
+                  </th>
                 )}
-                <th className="py-3 px-3 text-right whitespace-nowrap">{t.totalBill}</th>
-                <th className="py-3 px-3 text-right whitespace-nowrap">Bazaar</th>
-                <th className="py-3 px-3 text-right whitespace-nowrap">Deposits</th>
+                <th className="py-3 px-3 text-right whitespace-nowrap print:py-1.5 print:px-1.5 print:whitespace-normal">
+                  {t.totalBill}
+                </th>
+                <th className="py-3 px-3 text-right whitespace-nowrap print:py-1.5 print:px-1.5 print:whitespace-normal">
+                  Bazaar
+                </th>
+                <th className="py-3 px-3 text-right whitespace-nowrap print:py-1.5 print:px-1.5 print:whitespace-normal">
+                  Deposits
+                </th>
                 {showBillsPaidColumn && (
-                  <th className="py-3 px-3 text-right whitespace-nowrap">Bills Paid</th>
+                  <th className="py-3 px-3 text-right whitespace-nowrap print:py-1.5 print:px-1.5 print:whitespace-normal">
+                    Bills Paid
+                  </th>
                 )}
-                <th className="py-3 px-3 text-right whitespace-nowrap">{t.totalPaid}</th>
-                <th className="py-3 px-5 text-right whitespace-nowrap">{t.finalOutput}</th>
+                <th className="py-3 px-3 text-right whitespace-nowrap print:py-1.5 print:px-1.5 print:whitespace-normal">
+                  {t.totalPaid}
+                </th>
+                <th className="py-3 px-5 text-right whitespace-nowrap print:py-1.5 print:px-1.5 print:whitespace-normal">
+                  {t.finalOutput}
+                </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm print:divide-slate-200 print:text-[9.5px] print:leading-tight">
               {calc.memberSummaries.map((s) => (
-                <tr key={s.member.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                  <td className="sticky left-0 z-10 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_-3px_rgba(15,23,42,0.12)] py-3.5 px-5 font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap print:static print:border-r-0 print:shadow-none">
+                <tr
+                  key={s.member.id}
+                  className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 print:break-inside-avoid"
+                >
+                  <td className="sticky left-0 z-10 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_-3px_rgba(15,23,42,0.12)] py-3.5 px-5 font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap print:static print:bg-white print:text-slate-900 print:border-r-0 print:shadow-none print:py-1.5 print:px-1.5 print:whitespace-normal">
                     {s.member.displayName}
                   </td>
-                  <td className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                  <td className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap print:text-slate-700 print:py-1.5 print:px-1.5">
                     {s.weightedMeals.toFixed(2)}
                   </td>
-                  <td className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                  <td className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap print:text-slate-700 print:py-1.5 print:px-1.5">
                     {formatCurrency(s.mealCost, mess.currency)}
                   </td>
                   {calc.fixedBills.map((bill) => {
@@ -369,100 +409,100 @@ export const SettlementTab: React.FC<SettlementTabProps> = ({
                     return (
                       <td
                         key={bill.id}
-                        className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap"
+                        className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap print:text-slate-700 print:py-1.5 print:px-1.5"
                       >
                         {share > 0 ? formatCurrency(share, mess.currency) : '—'}
                       </td>
                     );
                   })}
-                  <td className="py-3.5 px-3 text-right font-mono tabular-nums font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                  <td className="py-3.5 px-3 text-right font-mono tabular-nums font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap print:text-slate-800 print:py-1.5 print:px-1.5">
                     {formatCurrency(s.fixedShare, mess.currency)}
                   </td>
                   {calc.totalSharedItemsApproved > 0 && (
-                    <td className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                    <td className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap print:text-slate-700 print:py-1.5 print:px-1.5">
                       {formatCurrency(s.sharedItemsShare, mess.currency)}
                     </td>
                   )}
-                  <td className="py-3.5 px-3 text-right font-mono font-medium tabular-nums text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                  <td className="py-3.5 px-3 text-right font-mono font-medium tabular-nums text-slate-900 dark:text-slate-100 whitespace-nowrap print:text-slate-900 print:py-1.5 print:px-1.5">
                     {formatCurrency(s.totalBill, mess.currency)}
                   </td>
-                  <td className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                  <td className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap print:text-slate-700 print:py-1.5 print:px-1.5">
                     {s.bazaarSpent > 0 ? formatCurrency(s.bazaarSpent, mess.currency) : '—'}
                   </td>
-                  <td className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                  <td className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap print:text-slate-700 print:py-1.5 print:px-1.5">
                     {s.depositsPaid > 0 ? formatCurrency(s.depositsPaid, mess.currency) : '—'}
                   </td>
                   {showBillsPaidColumn && (
-                    <td className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                    <td className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap print:text-slate-700 print:py-1.5 print:px-1.5">
                       {s.fixedPaid + s.sharedItemsPaid > 0
                         ? formatCurrency(s.fixedPaid + s.sharedItemsPaid, mess.currency)
                         : '—'}
                     </td>
                   )}
-                  <td className="py-3.5 px-3 text-right font-mono font-medium tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                  <td className="py-3.5 px-3 text-right font-mono font-medium tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap print:text-slate-900 print:py-1.5 print:px-1.5">
                     {formatCurrency(s.totalContributed, mess.currency)}
                   </td>
-                  <td className="py-3.5 px-5 text-right font-mono font-bold tabular-nums whitespace-nowrap">
+                  <td className="py-3.5 px-5 text-right font-mono font-bold tabular-nums whitespace-nowrap print:py-1.5 print:px-1.5 print:whitespace-normal">
                     {s.netBalance > 0.5 ? (
-                      <span className="text-emerald-600 dark:text-emerald-400">
+                      <span className="text-emerald-600 dark:text-emerald-400 print:text-emerald-700">
                         +{formatCurrency(s.netBalance, mess.currency)} · {t.getsBack}
                       </span>
                     ) : s.netBalance < -0.5 ? (
-                      <span className="text-rose-600 dark:text-rose-400">
+                      <span className="text-rose-600 dark:text-rose-400 print:text-rose-700">
                         -{formatCurrency(Math.abs(s.netBalance), mess.currency)} · {t.needsToPay}
                       </span>
                     ) : (
-                      <span className="text-slate-500">{t.settled}</span>
+                      <span className="text-slate-500 print:text-slate-600">{t.settled}</span>
                     )}
                   </td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
-              <tr className="border-t-2 border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-800/60 text-xs font-semibold text-slate-900 dark:text-slate-100">
-                <td className="sticky left-0 z-10 bg-slate-50 dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_-3px_rgba(15,23,42,0.12)] py-3 px-5 whitespace-nowrap print:static print:border-r-0 print:shadow-none">
+              <tr className="border-t-2 border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-800/60 text-xs font-semibold text-slate-900 dark:text-slate-100 print:bg-slate-100 print:text-slate-900 print:border-slate-300 print:text-[9.5px] print:break-inside-avoid">
+                <td className="sticky left-0 z-10 bg-slate-50 dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 shadow-[2px_0_6px_-3px_rgba(15,23,42,0.12)] py-3 px-5 whitespace-nowrap print:static print:bg-slate-100 print:text-slate-900 print:border-r-0 print:shadow-none print:py-1.5 print:px-1.5">
                   Total
                 </td>
-                <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap print:py-1.5 print:px-1.5">
                   {calc.totalWeightedMeals.toFixed(2)}
                 </td>
-                <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap print:py-1.5 print:px-1.5">
                   {formatCurrency(calc.totalBazaarApproved, mess.currency)}
                 </td>
                 {calc.fixedBills.map((bill) => (
                   <td
                     key={bill.id}
-                    className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap"
+                    className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap print:py-1.5 print:px-1.5"
                   >
                     {formatCurrency(bill.amount, mess.currency)}
                   </td>
                 ))}
-                <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap print:py-1.5 print:px-1.5">
                   {formatCurrency(calc.totalFixedBills, mess.currency)}
                 </td>
                 {calc.totalSharedItemsApproved > 0 && (
-                  <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                  <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap print:py-1.5 print:px-1.5">
                     {formatCurrency(calc.totalSharedItemsApproved, mess.currency)}
                   </td>
                 )}
-                <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap print:py-1.5 print:px-1.5">
                   {formatCurrency(totalMemberBill, mess.currency)}
                 </td>
-                <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap print:py-1.5 print:px-1.5">
                   {formatCurrency(calc.totalBazaarApproved, mess.currency)}
                 </td>
-                <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap print:py-1.5 print:px-1.5">
                   {formatCurrency(calc.totalDeposits, mess.currency)}
                 </td>
                 {showBillsPaidColumn && (
-                  <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                  <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap print:py-1.5 print:px-1.5">
                     {formatCurrency(totalMemberBillsPaid, mess.currency)}
                   </td>
                 )}
-                <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap print:py-1.5 print:px-1.5">
                   {formatCurrency(totalMemberPaid, mess.currency)}
                 </td>
-                <td className="py-3 px-5 text-right font-mono tabular-nums whitespace-nowrap">
+                <td className="py-3 px-5 text-right font-mono tabular-nums whitespace-nowrap print:py-1.5 print:px-1.5 print:whitespace-normal">
                   {totalNet < -0.5
                     ? `-${formatCurrency(Math.abs(totalNet), mess.currency)} due`
                     : totalNet > 0.5

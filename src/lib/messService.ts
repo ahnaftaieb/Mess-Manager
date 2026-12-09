@@ -869,13 +869,19 @@ export async function deleteBazaarEntry(params: {
   try {
     const batch = writeBatch(db);
     batch.delete(doc(db, 'messes', params.messId, 'months', params.monthId, 'bazaar', params.entry.id));
+    const safeActorName = cleanStr(params.actorName, 60);
+    const isSelfDelete = params.entry.memberId === params.actor.uid;
+    const summary = isSelfDelete
+      ? `${safeActorName} deleted own bazaar entry (${params.entry.amount})`
+      : `${safeActorName} (Manager) cleared ${cleanStr(params.entry.memberName, 60)}'s bazaar entry (${params.entry.amount} on ${params.entry.date})`;
+
     batch.set(
       doc(db, 'messes', params.messId, 'months', params.monthId, 'auditLogs', generateId('log')),
       {
         action: 'BAZAAR_DELETED',
-        summary: `${cleanStr(params.actorName, 60)} deleted own bazaar entry (${params.entry.amount})`,
+        summary: cleanStr(summary, 300),
         actorUid: params.actor.uid,
-        actorName: cleanStr(params.actorName, 60),
+        actorName: safeActorName,
         createdAt: serverTimestamp(),
       },
     );
@@ -1706,3 +1712,75 @@ export async function fetchAuditLogs(messId: string, monthId: string) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
+
+export async function resetMonthData(params: {
+  messId: string;
+  monthId: string;
+  actor: User;
+  actorName: string;
+}): Promise<number> {
+  const { messId, monthId, actor, actorName } = params;
+  const subcollections = [
+    'bazaar',
+    'mealLogs',
+    'dailyMenus',
+    'bazaarSchedule',
+    'fixedBills',
+    'sharedItems',
+    'deposits',
+    'settlements',
+  ] as const;
+
+  const refsToDelete: ReturnType<typeof doc>[] = [];
+  for (const sub of subcollections) {
+    const colPath = `messes/${messId}/months/${monthId}/${sub}`;
+    try {
+      const snap = await getDocs(
+        query(collection(db, 'messes', messId, 'months', monthId, sub), limit(500)),
+      );
+      for (const d of snap.docs) {
+        refsToDelete.push(d.ref);
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, colPath);
+    }
+  }
+
+  const monthPath = `messes/${messId}/months/${monthId}`;
+  try {
+    for (let i = 0; i < refsToDelete.length; i += 400) {
+      const chunk = refsToDelete.slice(i, i + 400);
+      const batch = writeBatch(db);
+      for (const ref of chunk) {
+        batch.delete(ref);
+      }
+      await batch.commit();
+    }
+
+    const finalBatch = writeBatch(db);
+    finalBatch.update(doc(db, 'messes', messId, 'months', monthId), {
+      openingCarryForward: 0,
+      notes: '',
+      updatedAt: serverTimestamp(),
+    });
+    finalBatch.set(
+      doc(db, 'messes', messId, 'months', monthId, 'auditLogs', generateId('log')),
+      {
+        action: 'MONTH_RESET',
+        summary: cleanStr(
+          `${cleanStr(actorName, 60)} reset month ${monthId} (${refsToDelete.length} record${refsToDelete.length === 1 ? '' : 's'} cleared)`,
+          300,
+        ),
+        actorUid: actor.uid,
+        actorName: cleanStr(actorName, 60),
+        createdAt: serverTimestamp(),
+      },
+    );
+    await finalBatch.commit();
+
+    return refsToDelete.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, monthPath);
+  }
+}
+
