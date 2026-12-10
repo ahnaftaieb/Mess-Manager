@@ -37,6 +37,11 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   const isLocked = month?.status === 'locked';
   const mySummary = calc.memberSummaries.find((s) => s.member.id === currentMember?.id);
   const todayStr = getTodayDateStr();
+  const memberNameById = new Map(
+    calc.memberSummaries.map((s) => [s.member.id, s.member.displayName]),
+  );
+  const resolveMemberName = (memberId: string, fallback: string) =>
+    memberNameById.get(memberId) || fallback;
   const sortedAssignments = [...(bazaarSchedule?.assignments || [])].sort((a, b) =>
     a.date.localeCompare(b.date),
   );
@@ -52,7 +57,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   ).slice(0, 2);
   const upcomingGroups = upcomingDates.map((d) => ({
     date: d,
-    names: sortedAssignments.filter((a) => a.date === d).map((a) => a.memberName),
+    names: sortedAssignments
+      .filter((a) => a.date === d)
+      .map((a) => resolveMemberName(a.memberId, a.memberName)),
   }));
 
   return (
@@ -79,7 +86,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                     {todaysDuties.length > myTodaysDuties.length
                       ? ` · Paired with ${todaysDuties
                           .filter((d) => !myTodaysDuties.includes(d))
-                          .map((d) => d.memberName)
+                          .map((d) => resolveMemberName(d.memberId, d.memberName))
                           .join(', ')}`
                       : ''}
                   </span>
@@ -90,7 +97,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                     Today&apos;s Bazaar ({todayStr}):{' '}
                   </span>
                   <strong className="font-semibold text-slate-900 dark:text-slate-100">
-                    {todaysDuties.map((d) => d.memberName).join(', ')}
+                    {todaysDuties.map((d) => resolveMemberName(d.memberId, d.memberName)).join(', ')}
                   </strong>
                 </span>
               ) : (

@@ -159,7 +159,7 @@ service cloud.firestore {
       return data.keys().hasAll(['uid', 'displayName', 'role', 'active', 'isOfflineMember', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly([
           'uid', 'displayName', 'role', 'active', 'isOfflineMember',
-          'exemptFromFixedBills', 'defaultLunchTypeId', 'defaultDinnerTypeId', 'createdAt', 'updatedAt'
+          'exemptFromFixedBills', 'mealPaused', 'defaultLunchTypeId', 'defaultDinnerTypeId', 'createdAt', 'updatedAt'
         ]) &&
         isOptionalString(data.uid, 128) &&
         isNonEmptyString(data.displayName, 1, 60) &&
@@ -167,6 +167,7 @@ service cloud.firestore {
         data.active is bool &&
         data.isOfflineMember is bool &&
         (!('exemptFromFixedBills' in data) || data.exemptFromFixedBills is bool) &&
+        (!('mealPaused' in data) || data.mealPaused is bool) &&
         (!('defaultLunchTypeId' in data) || isOptionalString(data.defaultLunchTypeId, 40)) &&
         (!('defaultDinnerTypeId' in data) || isOptionalString(data.defaultDinnerTypeId, 40)) &&
         data.createdAt is timestamp &&
@@ -474,17 +475,17 @@ service cloud.firestore {
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
           (
-            // Action 1: Manager updating member profile / active status
+            // Action 1: Manager updating member profile / active status / away status
             (
               isMessManager(messId) &&
               incoming().role == existing().role &&
               incoming().uid == existing().uid &&
               incoming().isOfflineMember == existing().isOfflineMember &&
               incoming().diff(existing()).affectedKeys().hasOnly([
-                'displayName', 'active', 'exemptFromFixedBills', 'defaultLunchTypeId', 'defaultDinnerTypeId', 'updatedAt'
+                'displayName', 'active', 'exemptFromFixedBills', 'mealPaused', 'defaultLunchTypeId', 'defaultDinnerTypeId', 'updatedAt'
               ])
             ) ||
-            // Action 2: Member updating own profile / defaults
+            // Action 2: Member updating own profile / away status / defaults
             (
               isOwner(memberId) &&
               isMessMember(messId) &&
@@ -493,7 +494,7 @@ service cloud.firestore {
               incoming().active == existing().active &&
               incoming().isOfflineMember == existing().isOfflineMember &&
               incoming().diff(existing()).affectedKeys().hasOnly([
-                'displayName', 'defaultLunchTypeId', 'defaultDinnerTypeId', 'updatedAt'
+                'displayName', 'mealPaused', 'defaultLunchTypeId', 'defaultDinnerTypeId', 'updatedAt'
               ])
             ) ||
             // Action 3: Atomic role transfer synced with parent mess.managerUid

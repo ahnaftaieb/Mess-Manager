@@ -8,6 +8,8 @@ import {
   Download,
   Lock,
   Minus,
+  PauseCircle,
+  PlayCircle,
   Plus,
   Utensils,
   Zap,
@@ -23,7 +25,12 @@ import {
 import { calculateLogWeights, getMealWeightMap } from '../lib/calculations';
 import { downloadCsv } from '../lib/csvExport';
 import { COPY, formatMealTypeLabel, getTodayDateStr } from '../lib/i18n';
-import { saveDayMealLogsBatch, saveMealLog, setDailyMenu } from '../lib/messService';
+import {
+  saveDayMealLogsBatch,
+  saveMealLog,
+  setDailyMenu,
+  toggleMemberMealPaused,
+} from '../lib/messService';
 
 interface MealsTabProps {
   mess: MessConfig;
@@ -67,6 +74,7 @@ export const MealsTab: React.FC<MealsTabProps> = ({
   const [selectedDate, setSelectedDate] = useState(defaultMonthDate);
   const [tableDateFilter, setTableDateFilter] = useState<'all' | 'logged'>('all');
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [togglingAwayId, setTogglingAwayId] = useState<string | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
   const [batchFeedback, setBatchFeedback] = useState<string>('');
@@ -142,6 +150,13 @@ export const MealsTab: React.FC<MealsTabProps> = ({
       return a.displayName.localeCompare(b.displayName);
     });
   }, [members, currentMember?.id]);
+
+  const mealEligibleMembers = useMemo(
+    () => activeMembers.filter((m) => !m.mealPaused),
+    [activeMembers],
+  );
+  const awayMembersCount = activeMembers.length - mealEligibleMembers.length;
+  const actorName = currentMember?.displayName || actor.displayName || 'Member';
 
   const handleSaveMenu = async (lunchId: string, dinnerId: string) => {
     if (!month || isLocked) return;
@@ -220,9 +235,33 @@ export const MealsTab: React.FC<MealsTabProps> = ({
     await handleUpdateMemberLog(member, patch);
   };
 
+  const handleToggleAway = async (member: MessMember) => {
+    if (isLocked || (!isManager && member.id !== currentMember?.id)) return;
+    setTogglingAwayId(member.id);
+    try {
+      await toggleMemberMealPaused({
+        messId: mess.id,
+        monthId: month?.monthId,
+        member,
+        mealPaused: !member.mealPaused,
+        actor,
+        actorName,
+      });
+      setSavedFeedback(member.id);
+      setTimeout(() => setSavedFeedback((prev) => (prev === member.id ? null : prev)), 1200);
+    } finally {
+      setTogglingAwayId(null);
+    }
+  };
+
   const handleBatchCopyYesterdayAll = async () => {
     if (!month || isLocked || !isManager) return;
-    const entries = activeMembers
+    if (mealEligibleMembers.length === 0) {
+      setBatchFeedback('All active members are currently marked Away.');
+      setTimeout(() => setBatchFeedback(''), 3000);
+      return;
+    }
+    const entries = mealEligibleMembers
       .map((member) => {
         const prev = logsForYesterday[member.id];
         if (!prev) return null;
@@ -252,7 +291,11 @@ export const MealsTab: React.FC<MealsTabProps> = ({
         entries,
         actorUid: actor.uid,
       });
-      setBatchFeedback(`Copied ${yesterdayStr}'s meals for ${entries.length} member(s).`);
+      setBatchFeedback(
+        `Copied ${yesterdayStr}'s meals for ${entries.length} member(s)${
+          awayMembersCount > 0 ? ` (${awayMembersCount} away skipped)` : ''
+        }.`,
+      );
       setTimeout(() => setBatchFeedback(''), 3000);
     } finally {
       setBatchBusy(false);
@@ -261,13 +304,18 @@ export const MealsTab: React.FC<MealsTabProps> = ({
 
   const handleBatchSetAllOnePlusOne = async () => {
     if (!month || isLocked || !isManager || activeMembers.length === 0) return;
+    if (mealEligibleMembers.length === 0) {
+      setBatchFeedback('All active members are currently marked Away.');
+      setTimeout(() => setBatchFeedback(''), 3000);
+      return;
+    }
     setBatchBusy(true);
     try {
       await saveDayMealLogsBatch({
         messId: mess.id,
         monthId: month.monthId,
         date: selectedDate,
-        entries: activeMembers.map((m) => ({
+        entries: mealEligibleMembers.map((m) => ({
           memberId: m.id,
           lunchTypeId: activeLunchMenu,
           lunchQty: 1,
@@ -277,7 +325,11 @@ export const MealsTab: React.FC<MealsTabProps> = ({
         })),
         actorUid: actor.uid,
       });
-      setBatchFeedback(`Set 1 Lunch + 1 Dinner for all ${activeMembers.length} active members.`);
+      setBatchFeedback(
+        `Set 1 Lunch + 1 Dinner for ${mealEligibleMembers.length} member(s)${
+          awayMembersCount > 0 ? ` (${awayMembersCount} away skipped)` : ''
+        }.`,
+      );
       setTimeout(() => setBatchFeedback(''), 3000);
     } finally {
       setBatchBusy(false);
@@ -573,9 +625,14 @@ export const MealsTab: React.FC<MealsTabProps> = ({
 
         {isManager && !isLocked && activeMembers.length > 0 && (
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
-            <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-              Manager Quick Fill ({selectedDate}):
-            </span>
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <span>Manager Quick Fill ({selectedDate}):</span>
+              {awayMembersCount > 0 && (
+                <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                  {awayMembersCount} away skipped
+                </span>
+              )}
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               {batchFeedback && (
                 <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400 mr-1">
@@ -584,7 +641,7 @@ export const MealsTab: React.FC<MealsTabProps> = ({
               )}
               <button
                 type="button"
-                disabled={batchBusy}
+                disabled={batchBusy || mealEligibleMembers.length === 0}
                 onClick={() => void handleBatchCopyYesterdayAll()}
                 className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
               >
@@ -593,7 +650,7 @@ export const MealsTab: React.FC<MealsTabProps> = ({
               </button>
               <button
                 type="button"
-                disabled={batchBusy}
+                disabled={batchBusy || mealEligibleMembers.length === 0}
                 onClick={() => void handleBatchSetAllOnePlusOne()}
                 className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
               >
@@ -608,8 +665,11 @@ export const MealsTab: React.FC<MealsTabProps> = ({
           {activeMembers.map((member) => {
             const log = logsForDate[member.id];
             const prevDayLog = logsForYesterday[member.id];
+            const isSelf = member.id === currentMember?.id;
+            const isAway = Boolean(member.mealPaused);
+            const canToggleAway = !isLocked && (isManager || isSelf);
             const canEdit =
-              !isLocked && !pastDateLocked && (isManager || member.id === currentMember?.id);
+              !isLocked && !pastDateLocked && (isManager || isSelf);
             const lunchQty = log?.lunchQty ?? 0;
             const dinnerQty = log?.dinnerQty ?? 0;
             const lunchTypeId = log?.lunchTypeId || activeLunchMenu;
@@ -619,15 +679,16 @@ export const MealsTab: React.FC<MealsTabProps> = ({
               { lunchTypeId, lunchQty, dinnerTypeId, dinnerQty },
               weightMap,
             );
-            const isSelf = member.id === currentMember?.id;
 
             return (
               <div
                 key={member.id}
                 className={`bg-white dark:bg-slate-900 border rounded-2xl p-4 sm:p-5 space-y-4 ${
-                  isSelf
-                    ? 'border-teal-600/50 dark:border-teal-500/40'
-                    : 'border-slate-200 dark:border-slate-800'
+                  isAway
+                    ? 'border-amber-300/80 dark:border-amber-800/70 bg-amber-50/20 dark:bg-amber-950/10'
+                    : isSelf
+                      ? 'border-teal-600/50 dark:border-teal-500/40'
+                      : 'border-slate-200 dark:border-slate-800'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -638,6 +699,12 @@ export const MealsTab: React.FC<MealsTabProps> = ({
                     <span className="text-xs text-slate-500 dark:text-slate-400">
                       {isSelf ? '· You' : member.isOfflineMember ? '· Offline Member' : ''}
                     </span>
+                    {isAway && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                        <PauseCircle className="w-3 h-3" />
+                        Away · Meal Off
+                      </span>
+                    )}
                     {savingId === member.id && (
                       <span className="text-xs text-slate-400">Saving...</span>
                     )}
@@ -650,7 +717,37 @@ export const MealsTab: React.FC<MealsTabProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {canEdit && (
+                    {canToggleAway && (
+                      <button
+                        type="button"
+                        disabled={togglingAwayId === member.id}
+                        onClick={() => void handleToggleAway(member)}
+                        title={
+                          isAway
+                            ? 'Resume daily meals (include in batch fills again)'
+                            : 'Pause meals while away (stays included in fixed bills)'
+                        }
+                        className={`min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-50 ${
+                          isAway
+                            ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-amber-50 dark:hover:bg-amber-950/30 hover:text-amber-700 dark:hover:text-amber-300 hover:border-amber-300'
+                        }`}
+                      >
+                        {isAway ? (
+                          <>
+                            <PlayCircle className="w-3.5 h-3.5" />
+                            {togglingAwayId === member.id ? 'Updating...' : 'Resume Meals'}
+                          </>
+                        ) : (
+                          <>
+                            <PauseCircle className="w-3.5 h-3.5" />
+                            {togglingAwayId === member.id ? 'Updating...' : 'Mark Away'}
+                          </>
+                        )}
+                      </button>
+                    )}
+
+                    {canEdit && !isAway && (
                       <>
                         {prevDayLog && (
                           <button
@@ -687,6 +784,12 @@ export const MealsTab: React.FC<MealsTabProps> = ({
                     </div>
                   </div>
                 </div>
+
+                {isAway && (
+                  <p className="text-xs text-amber-800 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/60 rounded-xl px-3 py-2">
+                    Meals paused while away — batch quick-fills skip {member.displayName} automatically, while fixed bills continue as usual.
+                  </p>
+                )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-stretch">
                   {/* Lunch Slot */}

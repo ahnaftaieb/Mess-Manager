@@ -227,6 +227,13 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
 
   const displayedAssignments = draftAssignments ?? bazaarSchedule?.assignments ?? [];
 
+  const memberNameById = useMemo(
+    () => new Map(members.map((m) => [m.id, m.displayName])),
+    [members],
+  );
+  const resolveMemberName = (memberId: string, fallback: string) =>
+    memberNameById.get(memberId) || fallback;
+
   const scheduleMemberStats = useMemo(() => {
     const daysMap = new Map<string, number>();
     const turnsMap = new Map<string, Set<number>>();
@@ -302,7 +309,7 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
 
       const existing = byMember.get(entry.memberId) || {
         memberId: entry.memberId,
-        memberName: entry.memberName,
+        memberName: resolveMemberName(entry.memberId, entry.memberName),
         isSelf: entry.memberId === actor.uid,
         approvedCount: 0,
         flaggedCount: 0,
@@ -356,7 +363,7 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
       avgPerTrip: approvedCount > 0 ? totalApproved / approvedCount : 0,
       memberStats,
     };
-  }, [actor.uid, bazaarEntries, bazaarSchedule?.quotas, members]);
+  }, [actor.uid, bazaarEntries, bazaarSchedule?.quotas, members, memberNameById]);
 
   const filteredBazaar = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -372,14 +379,15 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
           (item) =>
             item.name.toLowerCase().includes(q) || item.quantity.toLowerCase().includes(q),
         ) ?? false;
+      const liveName = memberNameById.get(entry.memberId) || entry.memberName;
       return (
         itemMatch ||
         entry.note.toLowerCase().includes(q) ||
-        entry.memberName.toLowerCase().includes(q) ||
+        liveName.toLowerCase().includes(q) ||
         entry.date.includes(q)
       );
     });
-  }, [bazaarEntries, categoryFilter, memberFilter, searchTerm, statusFilter]);
+  }, [bazaarEntries, categoryFilter, memberFilter, memberNameById, searchTerm, statusFilter]);
 
   const filteredVerifiedTotal = useMemo(
     () =>
@@ -487,7 +495,7 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
     ];
     const rows = filteredBazaar.map((entry) => [
       entry.date,
-      entry.memberName,
+      resolveMemberName(entry.memberId, entry.memberName),
       entry.category.replace(/_/g, ' '),
       entry.items && entry.items.length > 0
         ? entry.items.map((it) => `${it.name} (${it.quantity}) - ${it.price}`).join('; ')
@@ -1340,7 +1348,7 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
                             {entry.date}
                           </td>
                           <td className="py-3.5 px-4 font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                            {entry.memberName}
+                            {resolveMemberName(entry.memberId, entry.memberName)}
                             {entry.memberId === actor.uid && (
                               <span className="ml-1 text-xs font-normal text-teal-700 dark:text-teal-400">
                                 (You)
@@ -1775,7 +1783,7 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
                               {item.title}
                             </span>
                             <span aria-hidden="true">·</span>
-                            <span>Bought by {item.memberName}</span>
+                            <span>Bought by {resolveMemberName(item.memberId, item.memberName)}</span>
                             <span aria-hidden="true">·</span>
                             <span className="font-mono tabular-nums">{item.date}</span>
                             <span aria-hidden="true">·</span>
@@ -2073,7 +2081,7 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
                     >
                       {displayedAssignments.map((s, i) => (
                         <option key={`a_${s.date}_${i}`} value={i}>
-                          {s.date} — {s.memberName} (Session #{s.turnNumber})
+                          {s.date} — {resolveMemberName(s.memberId, s.memberName)} (Session #{s.turnNumber})
                         </option>
                       ))}
                     </select>
@@ -2085,7 +2093,7 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
                     >
                       {displayedAssignments.map((s, i) => (
                         <option key={`b_${s.date}_${i}`} value={i}>
-                          {s.date} — {s.memberName} (Session #{s.turnNumber})
+                          {s.date} — {resolveMemberName(s.memberId, s.memberName)} (Session #{s.turnNumber})
                         </option>
                       ))}
                     </select>
@@ -2153,7 +2161,7 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
                               : 'text-slate-900 dark:text-slate-100'
                           }`}
                         >
-                          {slot.memberName}
+                          {resolveMemberName(slot.memberId, slot.memberName)}
                           {isMine ? ' (You)' : ''}
                         </span>
                         <span className="ml-2 text-xs text-slate-400">
@@ -2541,7 +2549,7 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
                           <p className="text-xs text-slate-500 dark:text-slate-400">
                             {bill.paidByMemberId === UNPAID_FIXED_BILL_ID || !bill.paidByMemberId
                               ? 'To Be Paid (Settlement)'
-                              : `Paid by ${bill.paidByName}`}{' '}
+                              : `Paid by ${resolveMemberName(bill.paidByMemberId, bill.paidByName)}`}{' '}
                             · {bill.category} ·{' '}
                             {isCustomBill
                               ? 'Custom per-member shares'
@@ -2878,7 +2886,7 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
                     <div key={dep.id} className="py-3 flex items-center justify-between gap-3">
                       <div>
                         <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                          {dep.memberName}
+                          {resolveMemberName(dep.memberId, dep.memberName)}
                         </p>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
                           {dep.date} {dep.note ? `· ${dep.note}` : ''}

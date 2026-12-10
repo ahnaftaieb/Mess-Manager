@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { User } from 'firebase/auth';
 import { ArrowRight, Check, KeyRound, LogIn, Plus, Users } from 'lucide-react';
 import { AppLanguage, DEFAULT_MEAL_TYPES } from '../types';
@@ -22,11 +22,24 @@ export const AuthOnboarding: React.FC<AuthOnboardingProps> = ({
 }) => {
   const [mode, setMode] = useState<'create' | 'join'>(initialInviteCode ? 'join' : 'create');
   const [messName, setMessName] = useState('');
+  const [displayNameInput, setDisplayNameInput] = useState(user?.displayName || '');
+  const [hasEditedName, setHasEditedName] = useState(false);
   const [currency, setCurrency] = useState('৳');
   const [language, setLanguage] = useState<AppLanguage>('bilingual');
   const [inviteCode, setInviteCode] = useState(initialInviteCode);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!user) {
+      setDisplayNameInput('');
+      setHasEditedName(false);
+      return;
+    }
+    if (!hasEditedName) {
+      setDisplayNameInput(user.displayName || '');
+    }
+  }, [user, hasEditedName]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,6 +52,7 @@ export const AuthOnboarding: React.FC<AuthOnboardingProps> = ({
         messName: messName.trim(),
         currency: currency.trim() || '৳',
         language,
+        displayName: displayNameInput.trim() || undefined,
       });
       onMessReady(messId);
     } catch (err) {
@@ -54,7 +68,11 @@ export const AuthOnboarding: React.FC<AuthOnboardingProps> = ({
     setError('');
     setSubmitting(true);
     try {
-      const messId = await joinMessByInvite(user, inviteCode.trim());
+      const messId = await joinMessByInvite(
+        user,
+        inviteCode.trim(),
+        displayNameInput.trim() || undefined,
+      );
       onMessReady(messId);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not join mess.');
@@ -236,6 +254,23 @@ export const AuthOnboarding: React.FC<AuthOnboardingProps> = ({
                       />
                     </div>
 
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
+                        Your Mess Nickname
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={60}
+                        value={displayNameInput}
+                        onChange={(e) => {
+                          setHasEditedName(true);
+                          setDisplayNameInput(e.target.value);
+                        }}
+                        placeholder="e.g., Rafi (shown on meal sheets & bills)"
+                        className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-600"
+                      />
+                    </div>
+
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
@@ -278,6 +313,26 @@ export const AuthOnboarding: React.FC<AuthOnboardingProps> = ({
                   </form>
                 ) : (
                   <form onSubmit={handleJoin} className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
+                        Your Mess Nickname
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={60}
+                        value={displayNameInput}
+                        onChange={(e) => {
+                          setHasEditedName(true);
+                          setDisplayNameInput(e.target.value);
+                        }}
+                        placeholder="e.g., Rafi (how roommates know you)"
+                        className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-600"
+                      />
+                      <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                        Shown on daily meal sheets, bazaar logs, and settlement.
+                      </p>
+                    </div>
+
                     <div>
                       <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
                         Mess Invite Code

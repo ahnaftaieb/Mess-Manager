@@ -5,6 +5,7 @@ import {
   ArrowRightLeft,
   Check,
   Copy,
+  Edit2,
   History,
   LogOut,
   Plus,
@@ -30,7 +31,9 @@ import {
   mergeOfflineMemberIntoAccount,
   removeMemberFromMess,
   removeOfflineMember,
+  renameMessMember,
   resetMonthData,
+  toggleMemberMealPaused,
   transferManagerRole,
   updateMemberProfile,
   updateMessSettings,
@@ -88,6 +91,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [mergeSourceId, setMergeSourceId] = useState<string | null>(null);
   const [mergeTargetId, setMergeTargetId] = useState<string>('');
   const [merging, setMerging] = useState(false);
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
+  const [editingMemberName, setEditingMemberName] = useState('');
+  const [renamingMember, setRenamingMember] = useState(false);
+  const [renameError, setRenameError] = useState('');
   const [memberFeedback, setMemberFeedback] = useState('');
 
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -118,6 +125,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     setConfirmTransferId(null);
     setConfirmRemoveId(null);
     setMergeSourceId(null);
+    setEditingMemberId(null);
+    setEditingMemberName('');
+    setRenameError('');
     setConfirmLeave(false);
   }, [mess]);
 
@@ -260,6 +270,48 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     setNewOfflineName('');
   };
 
+  const startRenameMember = (member: MessMember) => {
+    if (!isManager) return;
+    setEditingMemberId(member.id);
+    setEditingMemberName(member.displayName);
+    setRenameError('');
+  };
+
+  const handleSaveMemberRename = async (e: React.FormEvent, member: MessMember) => {
+    e.preventDefault();
+    if (!isManager || renamingMember) return;
+    const trimmed = editingMemberName.trim();
+    if (!trimmed) {
+      setRenameError('Member name cannot be empty.');
+      return;
+    }
+    if (trimmed === member.displayName.trim()) {
+      setEditingMemberId(null);
+      setRenameError('');
+      return;
+    }
+    setRenamingMember(true);
+    setRenameError('');
+    try {
+      const savedName = await renameMessMember({
+        messId: mess.id,
+        monthId,
+        member,
+        newName: trimmed,
+        actor,
+        actorName,
+      });
+      setEditingMemberId(null);
+      setEditingMemberName('');
+      setMemberFeedback(`Renamed "${member.displayName}" to "${savedName}".`);
+      setTimeout(() => setMemberFeedback(''), 3500);
+    } catch (err) {
+      setRenameError(err instanceof Error ? err.message : 'Failed to rename member.');
+    } finally {
+      setRenamingMember(false);
+    }
+  };
+
   const handleAddMealType = () => {
     if (mealTypes.length >= 12 || !newDishBn.trim()) return;
     const id =
@@ -354,7 +406,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 {currentManagerMember?.displayName || 'Manager'}
                 {isManager ? ' (You)' : ''}
               </strong>
-              . The manager can transfer management rights to any verified member, merge offline history, or remove inactive slots.
+              . The manager can rename members, transfer management rights to any verified member, merge offline history, or remove inactive slots.
             </p>
           </div>
           <button
@@ -406,27 +458,118 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               isManager && m.isOfflineMember && verifiedMembers.length > 0;
             const isMergeOpen = mergeSourceId === m.id;
             const isConfirmingRemove = confirmRemoveId === m.id;
+            const isRenamingThis = editingMemberId === m.id;
 
             return (
               <div key={m.id} className="py-3 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {m.displayName}
-                      {m.id === currentMember?.id ? ' (You)' : ''}
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      <span className={isMessManagerRow ? 'font-medium text-teal-700 dark:text-teal-400' : ''}>
-                        {isMessManagerRow ? 'Mess Manager' : 'Member'}
-                      </span>
-                      {m.isOfflineMember ? ' · Offline profile' : ' · Verified Account'}
-                      {' · '}
-                      {m.active ? 'Active' : 'Inactive'}
-                      {m.exemptFromFixedBills ? ' · Exempt from Fixed Bills' : ''}
-                    </p>
+                  <div className="min-w-0 flex-1">
+                    {isRenamingThis && isManager ? (
+                      <form
+                        onSubmit={(e) => void handleSaveMemberRename(e, m)}
+                        className="space-y-1.5 max-w-md"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            maxLength={60}
+                            autoFocus
+                            disabled={renamingMember}
+                            value={editingMemberName}
+                            onChange={(e) => {
+                              setEditingMemberName(e.target.value);
+                              if (renameError) setRenameError('');
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape' && !renamingMember) {
+                                setEditingMemberId(null);
+                                setRenameError('');
+                              }
+                            }}
+                            aria-label={`New name for ${m.displayName}`}
+                            placeholder="Enter member name"
+                            className="flex-1 min-w-[160px] min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-teal-500 dark:border-teal-500 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                          />
+                          <button
+                            type="submit"
+                            disabled={renamingMember || !editingMemberName.trim()}
+                            className="min-h-[38px] px-3 py-1.5 rounded-lg bg-teal-700 text-white text-xs font-semibold hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
+                          >
+                            {renamingMember ? 'Saving...' : 'Save'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={renamingMember}
+                            onClick={() => {
+                              setEditingMemberId(null);
+                              setRenameError('');
+                            }}
+                            className="min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                        {renameError && (
+                          <p className="text-xs text-rose-600 dark:text-rose-400">{renameError}</p>
+                        )}
+                      </form>
+                    ) : (
+                      <>
+                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {m.displayName}
+                          {m.id === currentMember?.id ? ' (You)' : ''}
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          <span className={isMessManagerRow ? 'font-medium text-teal-700 dark:text-teal-400' : ''}>
+                            {isMessManagerRow ? 'Mess Manager' : 'Member'}
+                          </span>
+                          {m.isOfflineMember ? ' · Offline profile' : ' · Verified Account'}
+                          {' · '}
+                          {m.active ? 'Active' : 'Inactive'}
+                          {m.mealPaused ? ' · Away (Meals Off)' : ''}
+                          {m.exemptFromFixedBills ? ' · Exempt from Fixed Bills' : ''}
+                        </p>
+                      </>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    {(isManager || m.id === currentMember?.id) && m.active && !isRenamingThis && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void toggleMemberMealPaused({
+                            messId: mess.id,
+                            monthId,
+                            member: m,
+                            mealPaused: !m.mealPaused,
+                            actor,
+                            actorName,
+                          })
+                        }
+                        className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer ${
+                          m.mealPaused
+                            ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {m.mealPaused ? 'Resume Meals' : 'Mark Away'}
+                      </button>
+                    )}
+
+                    {isManager && !isRenamingThis && (
+                      <button
+                        type="button"
+                        onClick={() => startRenameMember(m)}
+                        aria-label={`Rename ${m.displayName}`}
+                        title="Rename member"
+                        className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                      >
+                        <Edit2 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+                        Rename
+                      </button>
+                    )}
+
                     {canPromote && (
                       confirmTransferId === m.id ? (
                         <div className="flex items-center gap-1.5">

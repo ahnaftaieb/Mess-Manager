@@ -76,6 +76,7 @@ export interface MessMember {
   active: boolean;
   isOfflineMember: boolean;
   exemptFromFixedBills?: boolean;
+  mealPaused?: boolean;
   defaultLunchTypeId?: string;
   defaultDinnerTypeId?: string;
   createdAt?: unknown;

@@ -48,6 +48,9 @@ export const SettlementTab: React.FC<SettlementTabProps> = ({
   const t = COPY[mess.language];
   const isLocked = month?.status === 'locked';
   const actorName = currentMember?.displayName || actor.displayName || 'Manager';
+  const memberNameById = new Map(
+    calc.memberSummaries.map((s) => [s.member.id, s.member.displayName]),
+  );
 
   const handleCopySummary = async () => {
     if (!month) return;
@@ -354,7 +357,9 @@ export const SettlementTab: React.FC<SettlementTabProps> = ({
                         {shortTitle}
                       </div>
                       <div className="text-[10px] font-normal text-slate-400 print:text-[8.5px] print:text-slate-500">
-                        {isUnpaid ? 'To Be Paid' : `Paid: ${bill.paidByName}`}
+                        {isUnpaid
+                          ? 'To Be Paid'
+                          : `Paid: ${memberNameById.get(bill.paidByMemberId) || bill.paidByName}`}
                       </div>
                     </th>
                   );

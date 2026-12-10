@@ -187,13 +187,15 @@ export async function createMess(params: {
   messName: string;
   currency: string;
   language: AppLanguage;
+  displayName?: string;
 }): Promise<string> {
-  const { user, messName, currency, language } = params;
+  const { user, messName, currency, language, displayName } = params;
   const messId = generateId('mess');
   const inviteCode = generateInviteCode();
   const activeMonth = getCurrentMonthStr();
   const safeName = cleanStr(messName, 80) || 'My Mess';
   const safeCurrency = cleanStr(currency, 6) || '৳';
+  const safeCreatorName = cleanStr(displayName || user.displayName || '', 60) || 'Manager';
 
   const messPath = `messes/${messId}`;
   try {
@@ -225,11 +227,12 @@ export async function createMess(params: {
 
     batch.set(doc(db, 'messes', messId, 'members', user.uid), {
       uid: user.uid,
-      displayName: cleanStr(user.displayName || 'Manager', 60),
+      displayName: safeCreatorName,
       role: 'manager',
       active: true,
       isOfflineMember: false,
       exemptFromFixedBills: false,
+      mealPaused: false,
       defaultLunchTypeId: 'sabji',
       defaultDinnerTypeId: 'dim',
       createdAt: serverTimestamp(),
@@ -255,9 +258,9 @@ export async function createMess(params: {
 
     batch.set(doc(db, 'messes', messId, 'months', activeMonth, 'auditLogs', generateId('log')), {
       action: 'MESS_CREATED',
-      summary: `${cleanStr(user.displayName || 'Manager', 60)} created mess "${safeName}"`,
+      summary: `${safeCreatorName} created mess "${safeName}"`,
       actorUid: user.uid,
-      actorName: cleanStr(user.displayName || 'Manager', 60),
+      actorName: safeCreatorName,
       createdAt: serverTimestamp(),
     });
 
@@ -268,7 +271,11 @@ export async function createMess(params: {
   }
 }
 
-export async function joinMessByInvite(user: User, rawCode: string): Promise<string> {
+export async function joinMessByInvite(
+  user: User,
+  rawCode: string,
+  preferredName?: string,
+): Promise<string> {
   const code = cleanStr(rawCode.toUpperCase().replace(/[^A-Z0-9]/g, ''), 12);
   if (!code) throw new Error('Please enter a valid invite code.');
 
@@ -294,6 +301,8 @@ export async function joinMessByInvite(user: User, rawCode: string): Promise<str
   }
 
   const memberPath = `messes/${messId}/members/${user.uid}`;
+  const safeDisplayName =
+    cleanStr(preferredName || '', 60) || cleanStr(user.displayName || '', 60) || 'Member';
   try {
     const [existingMember, existingMembership] = await Promise.all([
       getDoc(doc(db, 'messes', messId, 'members', user.uid)),
@@ -306,11 +315,12 @@ export async function joinMessByInvite(user: User, rawCode: string): Promise<str
     if (!existingMember.exists()) {
       batch.set(doc(db, 'messes', messId, 'members', user.uid), {
         uid: user.uid,
-        displayName: cleanStr(user.displayName || '', 60) || 'Member',
+        displayName: safeDisplayName,
         role,
         active: true,
         isOfflineMember: false,
         exemptFromFixedBills: false,
+        mealPaused: false,
         defaultLunchTypeId: 'sabji',
         defaultDinnerTypeId: 'dim',
         createdAt: serverTimestamp(),
@@ -393,6 +403,7 @@ export async function addOfflineMember(
       active: true,
       isOfflineMember: true,
       exemptFromFixedBills: false,
+      mealPaused: false,
       defaultLunchTypeId: 'sabji',
       defaultDinnerTypeId: 'dim',
       createdAt: serverTimestamp(),
@@ -409,18 +420,26 @@ export async function updateMemberProfile(params: {
   displayName: string;
   active?: boolean;
   exemptFromFixedBills?: boolean;
+  mealPaused?: boolean;
   defaultLunchTypeId?: string;
   defaultDinnerTypeId?: string;
 }): Promise<void> {
+  const safeDisplayName = cleanStr(params.displayName, 60);
+  if (!safeDisplayName) {
+    throw new Error('Member name cannot be empty.');
+  }
   const path = `messes/${params.messId}/members/${params.memberId}`;
   try {
     const payload: Record<string, unknown> = {
-      displayName: cleanStr(params.displayName, 60),
+      displayName: safeDisplayName,
       updatedAt: serverTimestamp(),
     };
     if (typeof params.active === 'boolean') payload.active = params.active;
     if (typeof params.exemptFromFixedBills === 'boolean') {
       payload.exemptFromFixedBills = params.exemptFromFixedBills;
+    }
+    if (typeof params.mealPaused === 'boolean') {
+      payload.mealPaused = params.mealPaused;
     }
     if (params.defaultLunchTypeId !== undefined) {
       payload.defaultLunchTypeId = cleanStr(params.defaultLunchTypeId, 40);
@@ -429,6 +448,91 @@ export async function updateMemberProfile(params: {
       payload.defaultDinnerTypeId = cleanStr(params.defaultDinnerTypeId, 40);
     }
     await updateDoc(doc(db, 'messes', params.messId, 'members', params.memberId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function toggleMemberMealPaused(params: {
+  messId: string;
+  monthId?: string;
+  member: MessMember;
+  mealPaused: boolean;
+  actor: User;
+  actorName: string;
+}): Promise<void> {
+  const path = `messes/${params.messId}/members/${params.member.id}`;
+  const safeActorName = cleanStr(params.actorName, 60) || 'Member';
+  const safeMemberName = cleanStr(params.member.displayName, 60) || 'Member';
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'messes', params.messId, 'members', params.member.id), {
+      mealPaused: params.mealPaused,
+      updatedAt: serverTimestamp(),
+    });
+    if (params.monthId) {
+      batch.set(
+        doc(db, 'messes', params.messId, 'months', params.monthId, 'auditLogs', generateId('log')),
+        {
+          action: params.mealPaused ? 'MEMBER_MEAL_PAUSED' : 'MEMBER_MEAL_RESUMED',
+          summary: cleanStr(
+            params.mealPaused
+              ? `${safeActorName} marked ${safeMemberName} as Away (meals paused)`
+              : `${safeActorName} resumed meals for ${safeMemberName}`,
+            300,
+          ),
+          actorUid: params.actor.uid,
+          actorName: safeActorName,
+          createdAt: serverTimestamp(),
+        },
+      );
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function renameMessMember(params: {
+  messId: string;
+  monthId: string;
+  member: MessMember;
+  newName: string;
+  actor: User;
+  actorName: string;
+}): Promise<string> {
+  const safeNewName = cleanStr(params.newName, 60);
+  if (!safeNewName) {
+    throw new Error('Please enter a valid member name.');
+  }
+  const previousName = cleanStr(params.member.displayName, 60) || 'Member';
+  if (safeNewName === previousName) {
+    return safeNewName;
+  }
+
+  const path = `messes/${params.messId}/members/${params.member.id}`;
+  const safeActorName = cleanStr(params.actorName, 60) || 'Manager';
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'messes', params.messId, 'members', params.member.id), {
+      displayName: safeNewName,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(
+      doc(db, 'messes', params.messId, 'months', params.monthId, 'auditLogs', generateId('log')),
+      {
+        action: 'MEMBER_RENAMED',
+        summary: cleanStr(
+          `${safeActorName} renamed member "${previousName}" to "${safeNewName}"`,
+          300,
+        ),
+        actorUid: params.actor.uid,
+        actorName: safeActorName,
+        createdAt: serverTimestamp(),
+      },
+    );
+    await batch.commit();
+    return safeNewName;
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

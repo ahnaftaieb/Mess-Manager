@@ -84,6 +84,7 @@
         "active": { "type": "boolean" },
         "isOfflineMember": { "type": "boolean" },
         "exemptFromFixedBills": { "type": "boolean" },
+        "mealPaused": { "type": "boolean" },
         "defaultLunchTypeId": { "type": "string", "maxLength": 40 },
         "defaultDinnerTypeId": { "type": "string", "maxLength": 40 },
         "createdAt": { "type": "string", "format": "date-time" },
