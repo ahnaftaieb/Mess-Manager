@@ -340,6 +340,9 @@ export const MealsTab: React.FC<MealsTabProps> = ({
     return dates;
   }, [month?.monthId, selectedDate]);
 
+  const minMonthDate = allMonthDates[0] || `${monthIdStr}-01`;
+  const maxMonthDate = allMonthDates[allMonthDates.length - 1] || `${monthIdStr}-31`;
+
   const loggedDatesCount = useMemo(() => {
     let count = 0;
     for (const dt of allMonthDates) {
@@ -373,6 +376,7 @@ export const MealsTab: React.FC<MealsTabProps> = ({
       totals.set(m.id, { lunchPlates: 0, dinnerPlates: 0, weightedTotal: 0 });
     }
     for (const log of mealLogs) {
+      if (!log.date.startsWith(`${monthIdStr}-`)) continue;
       const entry = totals.get(log.memberId);
       if (!entry) continue;
       entry.lunchPlates += log.lunchQty || 0;
@@ -380,7 +384,17 @@ export const MealsTab: React.FC<MealsTabProps> = ({
       entry.weightedTotal += calculateLogWeights(log, weightMap).weightedTotal;
     }
     return totals;
-  }, [mealLogs, tableMembers, weightMap]);
+  }, [mealLogs, monthIdStr, tableMembers, weightMap]);
+
+  const tableFooterTotals = useMemo(() => {
+    let plates = 0;
+    let weighted = 0;
+    for (const tot of memberColumnTotals.values()) {
+      plates += tot.lunchPlates + tot.dinnerPlates;
+      weighted += tot.weightedTotal;
+    }
+    return { plates, weighted };
+  }, [memberColumnTotals]);
 
   const handleExportMealCsv = () => {
     const headers = [
@@ -414,27 +428,36 @@ export const MealsTab: React.FC<MealsTabProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setSelectedDate((d) => shiftDate(d, -1))}
+              disabled={selectedDate <= minMonthDate}
+              onClick={() => setSelectedDate((d) => (d > minMonthDate ? shiftDate(d, -1) : d))}
               aria-label="Previous day"
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <input
               type="date"
+              min={minMonthDate}
+              max={maxMonthDate}
               value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v && v >= minMonthDate && v <= maxMonthDate) {
+                  setSelectedDate(v);
+                }
+              }}
               className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-slate-100"
             />
             <button
               type="button"
-              onClick={() => setSelectedDate((d) => shiftDate(d, 1))}
+              disabled={selectedDate >= maxMonthDate}
+              onClick={() => setSelectedDate((d) => (d < maxMonthDate ? shiftDate(d, 1) : d))}
               aria-label="Next day"
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
-            {selectedDate !== todayStr && (
+            {todayStr.startsWith(`${monthIdStr}-`) && selectedDate !== todayStr && (
               <button
                 type="button"
                 onClick={() => setSelectedDate(todayStr)}
@@ -1009,7 +1032,7 @@ export const MealsTab: React.FC<MealsTabProps> = ({
                     );
                   })}
                   <td className="py-2.5 px-4 text-right font-mono tabular-nums whitespace-nowrap">
-                    {calc.totalRawMeals} plates
+                    {tableFooterTotals.plates} plates
                   </td>
                 </tr>
                 <tr className="border-t border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-800/60 text-xs font-semibold text-teal-700 dark:text-teal-400">
@@ -1029,7 +1052,7 @@ export const MealsTab: React.FC<MealsTabProps> = ({
                     );
                   })}
                   <td className="py-2.5 px-4 text-right font-mono tabular-nums whitespace-nowrap">
-                    {calc.totalWeightedMeals.toFixed(2)} pts
+                    {tableFooterTotals.weighted.toFixed(2)} pts
                   </td>
                 </tr>
               </tfoot>

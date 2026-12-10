@@ -46,6 +46,7 @@ export function calculateMonthSettlement(params: {
   fixedBills: FixedBill[];
   sharedItems?: SharedMessItem[];
   deposits: DepositEntry[];
+  monthId?: string;
 }): MonthCalculationResult {
   const {
     members,
@@ -55,6 +56,7 @@ export function calculateMonthSettlement(params: {
     fixedBills,
     sharedItems = [],
     deposits,
+    monthId,
   } = params;
   const weightMap = getMealWeightMap(mealTypes);
 
@@ -193,6 +195,8 @@ export function calculateMonthSettlement(params: {
   let totalRawMeals = 0;
 
   for (const log of mealLogs) {
+    if (!memberById.has(log.memberId)) continue;
+    if (monthId && !log.date.startsWith(`${monthId}-`)) continue;
     if (!mealsByMember[log.memberId]) {
       mealsByMember[log.memberId] = { raw: 0, weighted: 0 };
     }

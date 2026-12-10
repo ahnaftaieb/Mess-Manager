@@ -444,7 +444,7 @@ service cloud.firestore {
 
       // Members subcollection
       match /members/{memberId} {
-        allow get: if isValidId(messId) && isValidId(memberId) && isMessMember(messId);
+        allow get: if isValidId(messId) && isValidId(memberId) && (isMessMember(messId) || isOwner(memberId));
         allow list: if isMessMember(messId);
         allow create: if isValidId(messId) && isValidId(memberId) &&
           isVerifiedUser() &&

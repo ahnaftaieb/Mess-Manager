@@ -320,8 +320,9 @@ function MessWorkspace() {
       fixedBills,
       sharedItems,
       deposits,
+      monthId: selectedMonthId,
     });
-  }, [members, mess?.mealTypes, bazaarEntries, mealLogs, fixedBills, sharedItems, deposits]);
+  }, [members, mess?.mealTypes, bazaarEntries, mealLogs, fixedBills, sharedItems, deposits, selectedMonthId]);
 
   const handleGoogleSignIn = async () => {
     await signInWithPopup(auth, googleProvider);

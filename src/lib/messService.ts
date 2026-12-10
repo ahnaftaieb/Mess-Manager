@@ -295,14 +295,18 @@ export async function joinMessByInvite(user: User, rawCode: string): Promise<str
 
   const memberPath = `messes/${messId}/members/${user.uid}`;
   try {
-    const existingMember = await getDoc(doc(db, 'messes', messId, 'members', user.uid));
+    const [existingMember, existingMembership] = await Promise.all([
+      getDoc(doc(db, 'messes', messId, 'members', user.uid)),
+      getDoc(doc(db, 'users', user.uid, 'memberships', messId)),
+    ]);
     const role = managerUid === user.uid ? 'manager' : 'member';
     const batch = writeBatch(db);
+    let hasWrites = false;
 
     if (!existingMember.exists()) {
       batch.set(doc(db, 'messes', messId, 'members', user.uid), {
         uid: user.uid,
-        displayName: cleanStr(user.displayName || 'Member', 60),
+        displayName: cleanStr(user.displayName || '', 60) || 'Member',
         role,
         active: true,
         isOfflineMember: false,
@@ -312,16 +316,22 @@ export async function joinMessByInvite(user: User, rawCode: string): Promise<str
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      hasWrites = true;
     }
 
-    batch.set(doc(db, 'users', user.uid, 'memberships', messId), {
-      messId,
-      messName,
-      role,
-      joinedAt: serverTimestamp(),
-    });
+    if (!existingMembership.exists()) {
+      batch.set(doc(db, 'users', user.uid, 'memberships', messId), {
+        messId,
+        messName: cleanStr(messName, 80) || 'My Mess',
+        role,
+        joinedAt: serverTimestamp(),
+      });
+      hasWrites = true;
+    }
 
-    await batch.commit();
+    if (hasWrites) {
+      await batch.commit();
+    }
     return messId;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, memberPath);
@@ -1731,32 +1741,30 @@ export async function resetMonthData(params: {
     'settlements',
   ] as const;
 
-  const refsToDelete: ReturnType<typeof doc>[] = [];
+  let totalCleared = 0;
   for (const sub of subcollections) {
     const colPath = `messes/${messId}/months/${monthId}/${sub}`;
-    try {
-      const snap = await getDocs(
-        query(collection(db, 'messes', messId, 'months', monthId, sub), limit(500)),
-      );
-      for (const d of snap.docs) {
-        refsToDelete.push(d.ref);
+    while (true) {
+      try {
+        const snap = await getDocs(
+          query(collection(db, 'messes', messId, 'months', monthId, sub), limit(400)),
+        );
+        if (snap.empty) break;
+        const batch = writeBatch(db);
+        for (const d of snap.docs) {
+          batch.delete(d.ref);
+        }
+        await batch.commit();
+        totalCleared += snap.size;
+        if (snap.size < 400) break;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, colPath);
       }
-    } catch (error) {
-      handleFirestoreError(error, OperationType.LIST, colPath);
     }
   }
 
   const monthPath = `messes/${messId}/months/${monthId}`;
   try {
-    for (let i = 0; i < refsToDelete.length; i += 400) {
-      const chunk = refsToDelete.slice(i, i + 400);
-      const batch = writeBatch(db);
-      for (const ref of chunk) {
-        batch.delete(ref);
-      }
-      await batch.commit();
-    }
-
     const finalBatch = writeBatch(db);
     finalBatch.update(doc(db, 'messes', messId, 'months', monthId), {
       openingCarryForward: 0,
@@ -1768,7 +1776,7 @@ export async function resetMonthData(params: {
       {
         action: 'MONTH_RESET',
         summary: cleanStr(
-          `${cleanStr(actorName, 60)} reset month ${monthId} (${refsToDelete.length} record${refsToDelete.length === 1 ? '' : 's'} cleared)`,
+          `${cleanStr(actorName, 60)} reset month ${monthId} (${totalCleared} record${totalCleared === 1 ? '' : 's'} cleared)`,
           300,
         ),
         actorUid: actor.uid,
@@ -1778,7 +1786,7 @@ export async function resetMonthData(params: {
     );
     await finalBatch.commit();
 
-    return refsToDelete.length;
+    return totalCleared;
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, monthPath);
   }
