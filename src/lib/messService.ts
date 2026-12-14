@@ -1033,7 +1033,9 @@ export async function saveBazaarSchedule(params: {
       turnNumber: Math.max(1, Math.round(a.turnNumber)),
     }));
 
-    if (!params.existingPlan) {
+    const existsInDb = params.existingPlan ? true : (await getDoc(ref)).exists();
+
+    if (!existsInDb) {
       await setDoc(ref, {
         monthId: params.monthId,
         datesPerTurn: Math.max(1, Math.min(15, Math.round(params.datesPerTurn))),
@@ -1111,7 +1113,8 @@ export async function saveMealLog(params: {
   const path = `messes/${params.messId}/months/${params.monthId}/mealLogs/${logId}`;
   try {
     const ref = doc(db, 'messes', params.messId, 'months', params.monthId, 'mealLogs', logId);
-    if (!params.existingLog) {
+    const existsInDb = params.existingLog ? true : (await getDoc(ref)).exists();
+    if (!existsInDb) {
       await setDoc(ref, {
         date: params.date,
         memberId: params.memberId,
@@ -1161,11 +1164,18 @@ export async function saveDayMealLogsBatch(params: {
   const path = `messes/${params.messId}/months/${params.monthId}/mealLogs`;
   if (params.entries.length === 0) return;
   try {
+    const existenceChecks = await Promise.all(
+      params.entries.map(async (entry) => {
+        const logId = `${params.date}_${entry.memberId}`;
+        const ref = doc(db, 'messes', params.messId, 'months', params.monthId, 'mealLogs', logId);
+        const existsInDb = entry.existingLog ? true : (await getDoc(ref)).exists();
+        return { entry, ref, existsInDb };
+      }),
+    );
+
     const batch = writeBatch(db);
-    for (const entry of params.entries) {
-      const logId = `${params.date}_${entry.memberId}`;
-      const ref = doc(db, 'messes', params.messId, 'months', params.monthId, 'mealLogs', logId);
-      if (!entry.existingLog) {
+    for (const { entry, ref, existsInDb } of existenceChecks) {
+      if (!existsInDb) {
         batch.set(ref, {
           date: params.date,
           memberId: entry.memberId,

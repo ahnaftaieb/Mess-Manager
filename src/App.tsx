@@ -254,7 +254,7 @@ function MessWorkspace() {
     );
 
     const unsubMeals = onSnapshot(
-      query(collection(db, 'messes', activeMessId, 'months', selectedMonthId, 'mealLogs'), limit(350)),
+      query(collection(db, 'messes', activeMessId, 'months', selectedMonthId, 'mealLogs'), limit(1000)),
       (snap) => {
         setMealLogs(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MealLog, 'id'>) })));
       },

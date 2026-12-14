@@ -55,7 +55,11 @@ import {
   updateMemberProfile,
   updateSharedItem,
 } from '../lib/messService';
-import { generateRandomBazaarSchedule, getMonthDates } from '../lib/scheduler';
+import {
+  generateRandomBazaarSchedule,
+  getMonthDates,
+  recomputeScheduleMetadata,
+} from '../lib/scheduler';
 import { downloadCsv } from '../lib/csvExport';
 import { COPY, formatCurrency, getTodayDateStr } from '../lib/i18n';
 
@@ -165,6 +169,12 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
   const [swapIndexA, setSwapIndexA] = useState(0);
   const [swapIndexB, setSwapIndexB] = useState(1);
   const [swapFeedback, setSwapFeedback] = useState('');
+  const [manualMemberId, setManualMemberId] = useState('');
+  const [manualDate, setManualDate] = useState('');
+  const [manualDaysInput, setManualDaysInput] = useState('1');
+  const [manualReplaceDate, setManualReplaceDate] = useState(true);
+  const [scheduleError, setScheduleError] = useState('');
+  const [scheduleFeedback, setScheduleFeedback] = useState('');
 
   // Audit logs
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
@@ -184,6 +194,8 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
     const defaultDate = todayStr.startsWith(mId) ? todayStr : `${mId}-01`;
     setDepDate(defaultDate);
     setSharedDate(defaultDate);
+    setManualDate(defaultDate);
+    setManualDaysInput('1');
     setDraftAssignments(null);
     setDraftQuotas(null);
     setDraftMaxPeople(null);
@@ -192,10 +204,22 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
     setSwapIndexA(0);
     setSwapIndexB(1);
     setSwapFeedback('');
+    setScheduleError('');
+    setScheduleFeedback('');
     setFlaggingBazaarId(null);
     setFlaggingSharedId(null);
     setConfirmDeleteKey(null);
   }, [mess.id, month?.monthId, todayStr]);
+
+  useEffect(() => {
+    if (activeMembers.length === 0) {
+      setManualMemberId('');
+      return;
+    }
+    if (!activeMembers.some((m) => m.id === manualMemberId)) {
+      setManualMemberId(activeMembers[0].id);
+    }
+  }, [activeMembers, manualMemberId]);
 
   useEffect(() => {
     if (bazaarSchedule?.datesPerTurn && !draftAssignments) {
@@ -233,6 +257,10 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
     };
   }, [subTab, mess.id, month]);
 
+  const fullMonthDates = useMemo(
+    () => (month ? getMonthDates(month.monthId, 1) : []),
+    [month],
+  );
   const monthDatesCount = useMemo(
     () => (month ? getMonthDates(month.monthId, startDay).length : 30),
     [month, startDay],
@@ -442,11 +470,145 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
     setDraftMaxPeople(result.maxPeoplePerDate);
     setDraftDaysPerTurn(parsedDaysPerSession);
     setSwapFeedback('');
+    setScheduleError('');
+    setScheduleFeedback('');
+  };
+
+  const applyManualScheduleUpdate = (
+    rawAssignments: ScheduledBazaarSlot[],
+    feedbackText?: string,
+  ) => {
+    const normalized = recomputeScheduleMetadata({
+      assignments: rawAssignments,
+      members: activeMembers.map((m) => ({ id: m.id, displayName: m.displayName })),
+      daysPerSession: effectiveDaysPerSession,
+    });
+    setDraftAssignments(normalized.assignments);
+    setDraftQuotas(normalized.quotas);
+    setDraftMaxPeople(normalized.maxPeoplePerDate);
+    setDraftDaysPerTurn(effectiveDaysPerSession);
+    setSwapIndexA(0);
+    setSwapIndexB(normalized.assignments.length > 1 ? 1 : 0);
+    setScheduleError('');
+    setScheduleFeedback(feedbackText || '');
+    setSwapFeedback('');
+  };
+
+  const handleManualAssign = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!month || !isManager || isLocked) return;
+    const member = activeMembers.find((m) => m.id === manualMemberId);
+    if (!member) {
+      setScheduleError('Select an active member first.');
+      return;
+    }
+    if (!manualDate || !manualDate.startsWith(`${month.monthId}-`)) {
+      setScheduleError(`Pick a date inside ${month.monthId}.`);
+      return;
+    }
+
+    const daysCount = Math.max(1, Math.min(15, Math.round(Number(manualDaysInput) || 1)));
+    const startIdx = fullMonthDates.indexOf(manualDate);
+    if (startIdx < 0) {
+      setScheduleError(`Date ${manualDate} is outside ${month.monthId}.`);
+      return;
+    }
+    const targetDates = fullMonthDates.slice(startIdx, startIdx + daysCount);
+    const targetSet = new Set(targetDates);
+
+    const baseList = manualReplaceDate
+      ? displayedAssignments.filter((slot) => !targetSet.has(slot.date))
+      : [...displayedAssignments];
+
+    for (const d of targetDates) {
+      const sameDateCount = baseList.filter((s) => s.date === d).length;
+      const alreadyAssigned = baseList.some((s) => s.date === d && s.memberId === member.id);
+      if (alreadyAssigned) continue;
+      if (sameDateCount >= 5) {
+        setScheduleError(`Date ${d} already has the maximum of 5 assigned shoppers.`);
+        return;
+      }
+      if (baseList.length >= 62) {
+        setScheduleError('A monthly roster can have at most 62 slots. Remove an existing slot first.');
+        return;
+      }
+      baseList.push({
+        date: d,
+        memberId: member.id,
+        memberName: member.displayName,
+        turnNumber: 1,
+      });
+    }
+
+    const dateLabel =
+      targetDates.length === 1
+        ? targetDates[0]
+        : `${targetDates[0]} to ${targetDates[targetDates.length - 1]}`;
+    applyManualScheduleUpdate(
+      baseList,
+      `Assigned ${member.displayName} for ${dateLabel}. Click Publish Schedule to save.`,
+    );
+  };
+
+  const handleChangeSlotMember = (slotIndex: number, newMemberId: string) => {
+    if (!isManager || isLocked) return;
+    const target = displayedAssignments[slotIndex];
+    const member = activeMembers.find((m) => m.id === newMemberId);
+    if (!target || !member || target.memberId === newMemberId) return;
+
+    const duplicateOnDate = displayedAssignments.some(
+      (s, idx) => idx !== slotIndex && s.date === target.date && s.memberId === newMemberId,
+    );
+    if (duplicateOnDate) {
+      setScheduleError(`${member.displayName} is already assigned on ${target.date}.`);
+      return;
+    }
+
+    const next = displayedAssignments.map((slot, idx) =>
+      idx === slotIndex
+        ? { ...slot, memberId: member.id, memberName: member.displayName }
+        : slot,
+    );
+    applyManualScheduleUpdate(
+      next,
+      `Updated ${target.date} to ${member.displayName}. Click Publish Schedule to save.`,
+    );
+  };
+
+  const handleRemoveSlot = (slotIndex: number) => {
+    if (!isManager || isLocked) return;
+    const target = displayedAssignments[slotIndex];
+    if (!target) return;
+    const next = displayedAssignments.filter((_, idx) => idx !== slotIndex);
+    applyManualScheduleUpdate(
+      next,
+      `Removed ${target.date} (${resolveMemberName(target.memberId, target.memberName)}). Click Publish Schedule to save.`,
+    );
+  };
+
+  const handleClearSchedule = () => {
+    if (!isManager || isLocked) return;
+    applyManualScheduleUpdate(
+      [],
+      'Cleared all dates. Assign manually or Generate Random, then click Publish Schedule to save.',
+    );
+  };
+
+  const handleDiscardScheduleDraft = () => {
+    setDraftAssignments(null);
+    setDraftQuotas(null);
+    setDraftMaxPeople(null);
+    setDraftDaysPerTurn(null);
+    setSwapFeedback('');
+    setScheduleError('');
+    setScheduleFeedback('');
   };
 
   const handleSaveSchedule = async () => {
-    if (!month || isLocked || !isManager || displayedAssignments.length === 0) return;
+    if (!month || isLocked || !isManager) return;
+    if (draftAssignments === null && displayedAssignments.length === 0) return;
     setSavingSchedule(true);
+    setScheduleError('');
     try {
       const turnDaysToSave = Math.max(
         1,
@@ -469,7 +631,7 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
       }
       const computedMaxPeople = Math.max(
         1,
-        Math.min(5, draftMaxPeople ?? Math.max(1, ...Array.from(dateLoad.values()))),
+        Math.min(5, draftMaxPeople ?? (dateLoad.size > 0 ? Math.max(...Array.from(dateLoad.values())) : 1)),
       );
       await saveBazaarSchedule({
         messId: mess.id,
@@ -487,6 +649,12 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
       setDraftMaxPeople(null);
       setDraftDaysPerTurn(null);
       setSwapFeedback('');
+      setScheduleFeedback('Schedule published for all members.');
+      setTimeout(() => setScheduleFeedback(''), 3000);
+    } catch (err) {
+      setScheduleError(
+        err instanceof Error ? err.message : 'Could not publish schedule. Please try again.',
+      );
     } finally {
       setSavingSchedule(false);
     }
@@ -508,9 +676,20 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
       }
       return slot;
     });
-    setDraftAssignments(next);
-    setDraftQuotas(null);
-    setSwapFeedback(`Swapped ${slotA.date} (${slotA.memberName}) ↔ ${slotB.date} (${slotB.memberName}). Click Publish Schedule to save.`);
+    const normalized = recomputeScheduleMetadata({
+      assignments: next,
+      members: activeMembers.map((m) => ({ id: m.id, displayName: m.displayName })),
+      daysPerSession: effectiveDaysPerSession,
+    });
+    setDraftAssignments(normalized.assignments);
+    setDraftQuotas(normalized.quotas);
+    setDraftMaxPeople(normalized.maxPeoplePerDate);
+    setDraftDaysPerTurn(effectiveDaysPerSession);
+    setScheduleError('');
+    setScheduleFeedback('');
+    setSwapFeedback(
+      `Swapped ${slotA.date} (${resolveMemberName(slotA.memberId, slotA.memberName)}) ↔ ${slotB.date} (${resolveMemberName(slotB.memberId, slotB.memberName)}). Click Publish Schedule to save.`,
+    );
   };
 
   const handleExportBazaarCsv = () => {
@@ -2105,24 +2284,147 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
             </div>
 
             {isManager && !isLocked && (
-              <div className="flex flex-wrap gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={handleGenerateRandom}
-                  className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              <div className="space-y-4 pt-1">
+                <div className="flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleGenerateRandom}
+                    className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <Dices className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+                    {displayedAssignments.length > 0 ? 'Shuffle Again' : 'Generate Random'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      savingSchedule ||
+                      (draftAssignments === null && displayedAssignments.length === 0)
+                    }
+                    onClick={() => void handleSaveSchedule()}
+                    className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-teal-700 text-white text-sm font-semibold hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Save className="w-4 h-4" />
+                    {savingSchedule ? 'Saving...' : 'Publish Schedule'}
+                  </button>
+                </div>
+
+                {/* Manual Date Assignment Form */}
+                <form
+                  onSubmit={handleManualAssign}
+                  className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800 space-y-3"
                 >
-                  <Dices className="w-4 h-4 text-teal-700 dark:text-teal-400" />
-                  {displayedAssignments.length > 0 ? 'Shuffle Again' : 'Generate Random'}
-                </button>
-                <button
-                  type="button"
-                  disabled={savingSchedule || displayedAssignments.length === 0}
-                  onClick={() => void handleSaveSchedule()}
-                  className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-teal-700 text-white text-sm font-semibold hover:bg-teal-800 disabled:opacity-50 cursor-pointer"
-                >
-                  <Save className="w-4 h-4" />
-                  {savingSchedule ? 'Saving...' : 'Publish Schedule'}
-                </button>
+                  <div>
+                    <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      Manual Date Assignment · ম্যানুয়াল তারিখ নির্ধারণ
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Pick a member and date(s) to build a custom schedule or adjust a generated one.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
+                        Member
+                      </label>
+                      <select
+                        value={manualMemberId}
+                        onChange={(e) => setManualMemberId(e.target.value)}
+                        className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100"
+                      >
+                        {activeMembers.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.displayName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="col-span-2">
+                        <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
+                          Date
+                        </label>
+                        <input
+                          type="date"
+                          required
+                          min={fullMonthDates[0] || `${month?.monthId || todayStr.slice(0, 7)}-01`}
+                          max={
+                            fullMonthDates[fullMonthDates.length - 1] ||
+                            `${month?.monthId || todayStr.slice(0, 7)}-31`
+                          }
+                          value={manualDate}
+                          onChange={(e) => setManualDate(e.target.value)}
+                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-mono text-slate-900 dark:text-slate-100"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
+                          Days
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={15}
+                          value={manualDaysInput}
+                          onChange={(e) => setManualDaysInput(e.target.value)}
+                          onBlur={() =>
+                            setManualDaysInput(
+                              String(
+                                Math.max(1, Math.min(15, Math.round(Number(manualDaysInput) || 1))),
+                              ),
+                            )
+                          }
+                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100"
+                        />
+                      </div>
+                    </div>
+
+                    <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={manualReplaceDate}
+                        onChange={(e) => setManualReplaceDate(e.target.checked)}
+                        className="rounded border-slate-300 dark:border-slate-600 text-teal-700 focus:ring-teal-600"
+                      />
+                      <span>Replace existing assignee on same date(s)</span>
+                    </label>
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="submit"
+                        disabled={activeMembers.length === 0}
+                        className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Assign Date(s)
+                      </button>
+                      {draftAssignments !== null && (
+                        <button
+                          type="button"
+                          onClick={handleDiscardScheduleDraft}
+                          className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          Discard Draft
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </form>
+
+                {scheduleError && (
+                  <p
+                    role="alert"
+                    className="text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 rounded-xl px-3 py-2"
+                  >
+                    {scheduleError}
+                  </p>
+                )}
+                {scheduleFeedback && (
+                  <p className="text-xs font-medium text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800 rounded-xl px-3 py-2">
+                    {scheduleFeedback}
+                  </p>
+                )}
               </div>
             )}
           </section>
@@ -2130,17 +2432,26 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
           {/* Published / Preview Schedule Dates */}
           <section className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 space-y-3">
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                     Monthly Bazaar Roster ({displayedAssignments.length} slots)
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {draftAssignments
-                      ? `Previewing random ${effectiveDaysPerSession}-day sessions — click Publish Schedule to save for all members`
+                    {draftAssignments !== null
+                      ? 'Previewing unsaved changes — click Publish Schedule to save for all members'
                       : `Live published ${effectiveDaysPerSession}-day bazaar duty rotation for this month`}
                   </p>
                 </div>
+                {isManager && !isLocked && displayedAssignments.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearSchedule}
+                    className="text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                  >
+                    Clear All
+                  </button>
+                )}
               </div>
 
               {isManager && !isLocked && displayedAssignments.length >= 2 && (
@@ -2190,7 +2501,7 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
             {displayedAssignments.length === 0 ? (
               <div className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">
                 {isManager
-                  ? `Click "Generate Random" to assign ${parsedDaysPerSession}-day bazaar sessions randomly across the month.`
+                  ? `Click "Generate Random" for ${parsedDaysPerSession}-day sessions, or use "Manual Date Assignment" to set dates yourself.`
                   : 'The Mess Manager has not published a bazaar schedule for this month yet.'}
               </div>
             ) : (
@@ -2203,11 +2514,12 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
                       .slice(0, idx)
                       .filter((s) => s.memberId === slot.memberId && s.turnNumber === slot.turnNumber)
                       .length + 1;
+                  const memberInActiveList = activeMembers.some((m) => m.id === slot.memberId);
 
                   return (
                     <div
                       key={`${slot.date}_${slot.memberId}_${idx}`}
-                      className={`px-6 py-3 flex items-center justify-between gap-3 text-sm ${
+                      className={`px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-sm ${
                         isTodaySlot
                           ? 'bg-teal-50/70 dark:bg-teal-950/30'
                           : dayOfSession === 1
@@ -2225,21 +2537,61 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="text-right">
-                        <span
-                          className={`font-semibold ${
-                            isMine
-                              ? 'text-teal-700 dark:text-teal-400'
-                              : 'text-slate-900 dark:text-slate-100'
-                          }`}
-                        >
-                          {resolveMemberName(slot.memberId, slot.memberName)}
-                          {isMine ? ' (You)' : ''}
-                        </span>
-                        <span className="ml-2 text-xs text-slate-400">
-                          Session #{slot.turnNumber} · Day {dayOfSession}
-                        </span>
-                      </div>
+
+                      {isManager && !isLocked ? (
+                        <div className="flex items-center gap-2">
+                          <select
+                            aria-label={`Assigned member for ${slot.date}`}
+                            value={slot.memberId}
+                            onChange={(e) => handleChangeSlotMember(idx, e.target.value)}
+                            className={`min-h-[34px] px-2.5 py-1 rounded-lg border text-xs sm:text-sm font-semibold bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 ${
+                              isMine
+                                ? 'text-teal-700 dark:text-teal-400'
+                                : 'text-slate-900 dark:text-slate-100'
+                            }`}
+                          >
+                            {!memberInActiveList && (
+                              <option value={slot.memberId}>
+                                {resolveMemberName(slot.memberId, slot.memberName)}
+                              </option>
+                            )}
+                            {activeMembers.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.displayName}
+                                {m.id === actor.uid || m.id === currentMember?.id ? ' (You)' : ''}
+                              </option>
+                            ))}
+                          </select>
+                          <span className="hidden sm:inline text-xs text-slate-400 whitespace-nowrap">
+                            Session #{slot.turnNumber} · Day {dayOfSession}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveSlot(idx)}
+                            title={`Remove ${slot.date} assignment`}
+                            aria-label={`Remove ${slot.date} assignment`}
+                            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-600 hover:border-rose-300 dark:hover:border-rose-800 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="text-right">
+                          <span
+                            className={`font-semibold ${
+                              isMine
+                                ? 'text-teal-700 dark:text-teal-400'
+                                : 'text-slate-900 dark:text-slate-100'
+                            }`}
+                          >
+                            {resolveMemberName(slot.memberId, slot.memberName)}
+                            {isMine ? ' (You)' : ''}
+                          </span>
+                          <span className="ml-2 text-xs text-slate-400">
+                            Session #{slot.turnNumber} · Day {dayOfSession}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

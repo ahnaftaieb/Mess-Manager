@@ -78,6 +78,7 @@ export const MealsTab: React.FC<MealsTabProps> = ({
   const [batchBusy, setBatchBusy] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
   const [batchFeedback, setBatchFeedback] = useState<string>('');
+  const [mealError, setMealError] = useState<string>('');
   const [menuSaving, setMenuSaving] = useState(false);
 
   // Sync selected date when switching active month or mess
@@ -158,11 +159,14 @@ export const MealsTab: React.FC<MealsTabProps> = ({
   const awayMembersCount = activeMembers.length - mealEligibleMembers.length;
   const actorName = currentMember?.displayName || actor.displayName || 'Member';
 
+  const isActiveActor = isManager || Boolean(currentMember && currentMember.active !== false);
+
   const handleSaveMenu = async (lunchId: string, dinnerId: string) => {
     if (!month || isLocked) return;
     setMenuLunch(lunchId);
     setMenuDinner(dinnerId);
     setMenuSaving(true);
+    setMealError('');
     try {
       await setDailyMenu({
         messId: mess.id,
@@ -172,6 +176,8 @@ export const MealsTab: React.FC<MealsTabProps> = ({
         dinnerTypeId: dinnerId,
         actorUid: actor.uid,
       });
+    } catch (err) {
+      setMealError(err instanceof Error ? err.message : 'Failed to update daily menu.');
     } finally {
       setMenuSaving(false);
     }
@@ -186,7 +192,7 @@ export const MealsTab: React.FC<MealsTabProps> = ({
       dinnerQty: number;
     }>,
   ) => {
-    if (!month || isLocked) return;
+    if (!month || isLocked || !isActiveActor) return;
     if (!isManager && pastDateLocked) return;
     const existing = logsForDate[member.id];
     const nextLunchTypeId = patch.lunchTypeId ?? existing?.lunchTypeId ?? activeLunchMenu;
@@ -195,6 +201,7 @@ export const MealsTab: React.FC<MealsTabProps> = ({
     const nextDinnerQty = patch.dinnerQty ?? existing?.dinnerQty ?? 0;
 
     setSavingId(member.id);
+    setMealError('');
     try {
       await saveMealLog({
         messId: mess.id,
@@ -210,6 +217,12 @@ export const MealsTab: React.FC<MealsTabProps> = ({
       });
       setSavedFeedback(member.id);
       setTimeout(() => setSavedFeedback((prev) => (prev === member.id ? null : prev)), 1200);
+    } catch (err) {
+      setMealError(
+        err instanceof Error
+          ? `Could not save meal for ${member.displayName}: ${err.message}`
+          : `Could not save meal for ${member.displayName}.`,
+      );
     } finally {
       setSavingId(null);
     }
@@ -238,6 +251,7 @@ export const MealsTab: React.FC<MealsTabProps> = ({
   const handleToggleAway = async (member: MessMember) => {
     if (isLocked || (!isManager && member.id !== currentMember?.id)) return;
     setTogglingAwayId(member.id);
+    setMealError('');
     try {
       await toggleMemberMealPaused({
         messId: mess.id,
@@ -249,18 +263,21 @@ export const MealsTab: React.FC<MealsTabProps> = ({
       });
       setSavedFeedback(member.id);
       setTimeout(() => setSavedFeedback((prev) => (prev === member.id ? null : prev)), 1200);
+    } catch (err) {
+      setMealError(
+        err instanceof Error ? `Could not update away status: ${err.message}` : 'Could not update away status.',
+      );
     } finally {
       setTogglingAwayId(null);
     }
   };
 
   const handleBatchCopyYesterdayAll = async () => {
-    const canQuickFill = isManager || Boolean(currentMember?.active);
     if (
       !month ||
       isLocked ||
       pastDateLocked ||
-      !canQuickFill ||
+      !isActiveActor ||
       (lunchCutoffPassed && dinnerCutoffPassed)
     ) {
       return;
@@ -297,6 +314,7 @@ export const MealsTab: React.FC<MealsTabProps> = ({
     }
 
     setBatchBusy(true);
+    setMealError('');
     try {
       await saveDayMealLogsBatch({
         messId: mess.id,
@@ -311,18 +329,19 @@ export const MealsTab: React.FC<MealsTabProps> = ({
         }.`,
       );
       setTimeout(() => setBatchFeedback(''), 3000);
+    } catch (err) {
+      setMealError(err instanceof Error ? `Batch copy failed: ${err.message}` : 'Batch copy failed.');
     } finally {
       setBatchBusy(false);
     }
   };
 
   const handleBatchSetAllOnePlusOne = async () => {
-    const canQuickFill = isManager || Boolean(currentMember?.active);
     if (
       !month ||
       isLocked ||
       pastDateLocked ||
-      !canQuickFill ||
+      !isActiveActor ||
       (lunchCutoffPassed && dinnerCutoffPassed) ||
       activeMembers.length === 0
     ) {
@@ -334,6 +353,7 @@ export const MealsTab: React.FC<MealsTabProps> = ({
       return;
     }
     setBatchBusy(true);
+    setMealError('');
     try {
       await saveDayMealLogsBatch({
         messId: mess.id,
@@ -362,6 +382,8 @@ export const MealsTab: React.FC<MealsTabProps> = ({
         }.`,
       );
       setTimeout(() => setBatchFeedback(''), 3000);
+    } catch (err) {
+      setMealError(err instanceof Error ? `Batch update failed: ${err.message}` : 'Batch update failed.');
     } finally {
       setBatchBusy(false);
     }
@@ -654,7 +676,23 @@ export const MealsTab: React.FC<MealsTabProps> = ({
           </div>
         )}
 
-        {(isManager || Boolean(currentMember?.active)) &&
+        {mealError && (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-2 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs font-medium text-rose-700 dark:text-rose-300"
+          >
+            <span>{mealError}</span>
+            <button
+              type="button"
+              onClick={() => setMealError('')}
+              className="text-rose-600 dark:text-rose-400 hover:underline shrink-0 cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {isActiveActor &&
           !isLocked &&
           !pastDateLocked &&
           activeMembers.length > 0 && (
@@ -710,8 +748,7 @@ export const MealsTab: React.FC<MealsTabProps> = ({
             const isSelf = member.id === currentMember?.id;
             const isAway = Boolean(member.mealPaused);
             const canToggleAway = !isLocked && (isManager || isSelf);
-            const canEdit =
-              !isLocked && !pastDateLocked && (isManager || Boolean(currentMember?.active));
+            const canEdit = Boolean(month) && !isLocked && !pastDateLocked && isActiveActor;
             const lunchQty = log?.lunchQty ?? 0;
             const dinnerQty = log?.dinnerQty ?? 0;
             const lunchTypeId = log?.lunchTypeId || activeLunchMenu;

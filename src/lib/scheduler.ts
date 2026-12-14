@@ -182,3 +182,82 @@ export function generateRandomBazaarSchedule(params: {
     maxPeoplePerDate,
   };
 }
+
+function parseDateUtcMs(dateStr: string): number {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  if (!y || !m || !d) return 0;
+  return Date.UTC(y, m - 1, d);
+}
+
+/**
+ * Normalizes a manually built or edited list of bazaar assignments:
+ * - Deduplicates (date, memberId) pairs
+ * - Sorts chronologically by date then member name
+ * - Assigns consecutive turnNumber values per member (adjacent days stay in the same session)
+ * - Recomputes per-member quotas and maxPeoplePerDate
+ */
+export function recomputeScheduleMetadata(params: {
+  assignments: ScheduledBazaarSlot[];
+  members: Array<{ id: string; displayName: string }>;
+  daysPerSession: number;
+}): RotationScheduleResult {
+  const safeDaysPerSession = Math.max(1, Math.min(15, Math.round(params.daysPerSession || 2)));
+  const memberNameMap = new Map(params.members.map((m) => [m.id, m.displayName]));
+
+  const deduped = new Map<string, ScheduledBazaarSlot>();
+  for (const slot of params.assignments) {
+    if (!slot.date || !slot.memberId) continue;
+    const key = `${slot.date}__${slot.memberId}`;
+    if (!deduped.has(key)) {
+      deduped.set(key, {
+        date: slot.date,
+        memberId: slot.memberId,
+        memberName: memberNameMap.get(slot.memberId) || slot.memberName,
+        turnNumber: 1,
+      });
+    }
+  }
+
+  const sorted = Array.from(deduped.values())
+    .sort((a, b) => a.date.localeCompare(b.date) || a.memberName.localeCompare(b.memberName))
+    .slice(0, 62);
+
+  const lastDateByMember = new Map<string, number>();
+  const sessionCountByMember = new Map<string, number>();
+  const dateCounts = new Map<string, number>();
+
+  const normalized: ScheduledBazaarSlot[] = sorted.map((slot) => {
+    const utcMs = parseDateUtcMs(slot.date);
+    const prevMs = lastDateByMember.get(slot.memberId);
+    let turnNumber = sessionCountByMember.get(slot.memberId) || 0;
+    if (prevMs === undefined || Math.round((utcMs - prevMs) / 86400000) > 1) {
+      turnNumber += 1;
+    }
+    lastDateByMember.set(slot.memberId, utcMs);
+    sessionCountByMember.set(slot.memberId, turnNumber);
+    dateCounts.set(slot.date, (dateCounts.get(slot.date) || 0) + 1);
+    return {
+      ...slot,
+      turnNumber,
+    };
+  });
+
+  const quotas: MemberBazaarQuota[] = params.members.map((m) => ({
+    memberId: m.id,
+    memberName: m.displayName,
+    bazaarCount: sessionCountByMember.get(m.id) || 0,
+    datesPerTurn: safeDaysPerSession,
+  }));
+
+  const maxPeoplePerDate =
+    dateCounts.size > 0
+      ? Math.max(1, Math.min(5, ...Array.from(dateCounts.values())))
+      : 1;
+
+  return {
+    assignments: normalized,
+    quotas,
+    maxPeoplePerDate,
+  };
+}
+
