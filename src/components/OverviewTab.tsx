@@ -202,15 +202,19 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             {formatCurrency(calc.totalFixedBills, mess.currency)}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-            {calc.unpaidFixedBillsTotal > 0
-              ? `${formatCurrency(calc.unpaidFixedBillsTotal, mess.currency)} to be paid in Settlement`
-              : calc.hasCustomFixedSplits && calc.hasCustomFixedExemptions
-                ? 'Custom shares & exemptions'
-                : calc.hasCustomFixedSplits
-                  ? 'Custom per-member shares'
-                  : calc.hasCustomFixedExemptions
-                    ? 'Custom exemptions active'
-                    : `${formatCurrency(calc.fixedSharePerMember, mess.currency)} per member`}
+            {calc.unpaidFixedBillsTotal > 0 && calc.collectedNextMonthFixedBillsTotal > 0
+              ? `${formatCurrency(calc.unpaidFixedBillsTotal, mess.currency)} to be paid · ${formatCurrency(calc.collectedNextMonthFixedBillsTotal, mess.currency)} for next month`
+              : calc.unpaidFixedBillsTotal > 0
+                ? `${formatCurrency(calc.unpaidFixedBillsTotal, mess.currency)} to be paid in Settlement`
+                : calc.collectedNextMonthFixedBillsTotal > 0
+                  ? `${formatCurrency(calc.collectedNextMonthFixedBillsTotal, mess.currency)} collected for next month`
+                  : calc.hasCustomFixedSplits && calc.hasCustomFixedExemptions
+                    ? 'Custom shares & exemptions'
+                    : calc.hasCustomFixedSplits
+                      ? 'Custom per-member shares'
+                      : calc.hasCustomFixedExemptions
+                        ? 'Custom exemptions active'
+                        : `${formatCurrency(calc.fixedSharePerMember, mess.currency)} per member`}
           </p>
         </div>
       </section>

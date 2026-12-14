@@ -645,7 +645,7 @@ service cloud.firestore {
             isMessManager(messId) && isMonthOpen(messId, monthId);
         }
 
-        // Daily Weighted Meal Logs
+        // Daily Weighted Meal Logs (Any mess member can log meals for themselves or teammates)
         match /mealLogs/{logId} {
           allow get: if isValidId(messId) && isMonthStr(monthId) && isValidId(logId) && isMessMember(messId);
           allow list: if isMessMember(messId);
@@ -653,10 +653,11 @@ service cloud.firestore {
             isMessMember(messId) &&
             isValidMealLog(incoming()) &&
             isMonthOpen(messId, monthId) &&
+            exists(/databases/$(database)/documents/messes/$(messId)/members/$(incoming().memberId)) &&
+            logId == incoming().date + '_' + incoming().memberId &&
             incoming().updatedByUid == request.auth.uid &&
             incoming().createdAt == request.time &&
-            incoming().updatedAt == request.time &&
-            (incoming().memberId == request.auth.uid || isMessManager(messId));
+            incoming().updatedAt == request.time;
           allow update: if isValidId(messId) && isMonthStr(monthId) && isValidId(logId) &&
             isMessMember(messId) &&
             isValidMealLog(incoming()) &&
@@ -666,12 +667,12 @@ service cloud.firestore {
             incoming().createdAt == existing().createdAt &&
             incoming().updatedByUid == request.auth.uid &&
             incoming().updatedAt == request.time &&
-            (existing().memberId == request.auth.uid || isMessManager(messId)) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'lunchTypeId', 'lunchQty', 'dinnerTypeId', 'dinnerQty',
               'breakfastQty', 'guestWeight', 'guestNote', 'updatedByUid', 'updatedAt'
             ]);
           allow delete: if isValidId(messId) && isMonthStr(monthId) && isValidId(logId) &&
+            isMessMember(messId) &&
             isMonthOpen(messId, monthId) &&
             (existing().memberId == request.auth.uid || isMessManager(messId));
         }

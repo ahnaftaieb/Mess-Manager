@@ -9,6 +9,7 @@ import {
   MessMember,
   MonthCalculationResult,
   MonthCycle,
+  NEXT_MONTH_FIXED_BILL_ID,
   SharedMessItem,
   UNPAID_FIXED_BILL_ID,
 } from '../types';
@@ -96,6 +97,7 @@ export function calculateMonthSettlement(params: {
 
   let totalFixedBills = 0;
   let unpaidFixedBillsTotal = 0;
+  let collectedNextMonthFixedBillsTotal = 0;
   let paidByMemberFixedBillsTotal = 0;
   const fixedPaidByMember: Record<string, number> = {};
   const fixedShareByMember: Record<string, number> = {};
@@ -115,15 +117,19 @@ export function calculateMonthSettlement(params: {
 
   for (const bill of fixedBills) {
     totalFixedBills += bill.amount;
+    const isNextMonthCollection = bill.paidByMemberId === NEXT_MONTH_FIXED_BILL_ID;
     const isPaidBySpecificMember =
       Boolean(bill.paidByMemberId) &&
       bill.paidByMemberId !== UNPAID_FIXED_BILL_ID &&
+      !isNextMonthCollection &&
       memberById.has(bill.paidByMemberId);
 
     if (isPaidBySpecificMember) {
       paidByMemberFixedBillsTotal += bill.amount;
       fixedPaidByMember[bill.paidByMemberId] =
         (fixedPaidByMember[bill.paidByMemberId] || 0) + bill.amount;
+    } else if (isNextMonthCollection) {
+      collectedNextMonthFixedBillsTotal += bill.amount;
     } else {
       unpaidFixedBillsTotal += bill.amount;
     }
@@ -257,6 +263,7 @@ export function calculateMonthSettlement(params: {
     fixedBills,
     totalFixedBills,
     unpaidFixedBillsTotal,
+    collectedNextMonthFixedBillsTotal,
     paidByMemberFixedBillsTotal,
     fixedSharePerMember,
     hasCustomFixedExemptions,
@@ -302,7 +309,11 @@ export function formatMonthlySummaryText(
     );
     for (const bill of calc.fixedBills) {
       const statusLabel =
-        bill.paidByMemberId === UNPAID_FIXED_BILL_ID ? 'To Be Paid' : `Paid by ${bill.paidByName}`;
+        !bill.paidByMemberId || bill.paidByMemberId === UNPAID_FIXED_BILL_ID
+          ? 'To Be Paid'
+          : bill.paidByMemberId === NEXT_MONTH_FIXED_BILL_ID
+            ? 'Collected for Next Month'
+            : `Paid by ${bill.paidByName}`;
       lines.push(`  • ${bill.title}: ${formatCurrency(bill.amount, c)} (${statusLabel})`);
     }
   }

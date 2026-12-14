@@ -32,6 +32,7 @@ import {
   MemberBazaarQuota,
   MessConfig,
   MessMember,
+  NEXT_MONTH_FIXED_BILL_ID,
   ScheduledBazaarSlot,
   SharedItemCategory,
   SharedMessItem,
@@ -1199,12 +1200,37 @@ export async function saveDayMealLogsBatch(params: {
   }
 }
 
+export type FixedBillCollectionStatus = 'unpaid' | 'next_month';
+
+function resolveFixedBillPayerFields(
+  paidByMember?: MessMember | null,
+  collectionStatus: FixedBillCollectionStatus = 'unpaid',
+): { paidByMemberId: string; paidByName: string } {
+  if (paidByMember) {
+    return {
+      paidByMemberId: paidByMember.id,
+      paidByName: cleanStr(paidByMember.displayName, 60),
+    };
+  }
+  if (collectionStatus === 'next_month') {
+    return {
+      paidByMemberId: NEXT_MONTH_FIXED_BILL_ID,
+      paidByName: 'Collected for Next Month',
+    };
+  }
+  return {
+    paidByMemberId: UNPAID_FIXED_BILL_ID,
+    paidByName: 'To Be Paid',
+  };
+}
+
 export async function addFixedBill(params: {
   messId: string;
   monthId: string;
   title: string;
   amount: number;
   paidByMember?: MessMember | null;
+  collectionStatus?: FixedBillCollectionStatus;
   category: FixedBillCategory;
   splitMode?: FixedBillSplitMode;
   customShares?: FixedBillMemberShare[];
@@ -1217,10 +1243,10 @@ export async function addFixedBill(params: {
   const excludedIds = sanitizeExcludedMemberIds(params.excludedMemberIds);
   const splitMode: FixedBillSplitMode = params.splitMode === 'custom' ? 'custom' : 'equal';
   const cleanShares = splitMode === 'custom' ? sanitizeCustomShares(params.customShares) : [];
-  const paidByMemberId = params.paidByMember ? params.paidByMember.id : UNPAID_FIXED_BILL_ID;
-  const paidByName = params.paidByMember
-    ? cleanStr(params.paidByMember.displayName, 60)
-    : 'To Be Paid';
+  const { paidByMemberId, paidByName } = resolveFixedBillPayerFields(
+    params.paidByMember,
+    params.collectionStatus,
+  );
   try {
     const batch = writeBatch(db);
     const payload: Record<string, unknown> = {
@@ -1264,6 +1290,7 @@ export async function updateFixedBill(params: {
   title: string;
   amount: number;
   paidByMember?: MessMember | null;
+  collectionStatus?: FixedBillCollectionStatus;
   category: FixedBillCategory;
   splitMode?: FixedBillSplitMode;
   customShares?: FixedBillMemberShare[];
@@ -1275,10 +1302,10 @@ export async function updateFixedBill(params: {
   const excludedIds = sanitizeExcludedMemberIds(params.excludedMemberIds);
   const splitMode: FixedBillSplitMode = params.splitMode === 'custom' ? 'custom' : 'equal';
   const cleanShares = splitMode === 'custom' ? sanitizeCustomShares(params.customShares) : [];
-  const paidByMemberId = params.paidByMember ? params.paidByMember.id : UNPAID_FIXED_BILL_ID;
-  const paidByName = params.paidByMember
-    ? cleanStr(params.paidByMember.displayName, 60)
-    : 'To Be Paid';
+  const { paidByMemberId, paidByName } = resolveFixedBillPayerFields(
+    params.paidByMember,
+    params.collectionStatus,
+  );
   try {
     const batch = writeBatch(db);
     batch.update(doc(db, 'messes', params.messId, 'months', params.monthId, 'fixedBills', params.billId), {
@@ -1314,6 +1341,7 @@ export async function applyRecurringFixedBills(params: {
   templates: FixedBillTemplate[];
   existingBills: FixedBill[];
   paidByMember?: MessMember | null;
+  collectionStatus?: FixedBillCollectionStatus;
   actor: User;
   actorName: string;
 }): Promise<number> {
@@ -1324,10 +1352,10 @@ export async function applyRecurringFixedBills(params: {
   if (toApply.length === 0) return 0;
 
   const path = `messes/${params.messId}/months/${params.monthId}/fixedBills`;
-  const paidByMemberId = params.paidByMember ? params.paidByMember.id : UNPAID_FIXED_BILL_ID;
-  const paidByName = params.paidByMember
-    ? cleanStr(params.paidByMember.displayName, 60)
-    : 'To Be Paid';
+  const { paidByMemberId, paidByName } = resolveFixedBillPayerFields(
+    params.paidByMember,
+    params.collectionStatus,
+  );
   try {
     const batch = writeBatch(db);
     for (const tpl of toApply) {

@@ -29,22 +29,25 @@ export interface RotationScheduleResult {
 
 /**
  * Generates a fully automatic round-robin random bazaar schedule:
- * - Each bazaar session covers 2 consecutive days (e.g., 12th & 13th, next member 14th & 15th).
+ * - Each bazaar session covers `daysPerSession` consecutive days (default 2).
  * - Round 1 shuffles all active members randomly.
  * - Round 2 shuffles all active members again in a new random order (avoiding back-to-back repeats)
  *   only after every member finishes Round 1, continuing in rounds until the whole month is covered.
- * - Guarantees every active member gets at least 2 sessions (at least 4 duty days).
+ * - Guarantees at least 2 sessions for 1–2 day turns (or 1 full session for 3+ day turns) per member.
  */
 export function generateRandomBazaarSchedule(params: {
   monthId: string;
   members: Array<{ id: string; displayName: string }>;
   startDay?: number;
+  daysPerSession?: number;
 }): RotationScheduleResult {
-  const { monthId, members, startDay = 1 } = params;
+  const { monthId, members, startDay = 1, daysPerSession = 2 } = params;
   const availableDates = getMonthDates(monthId, startDay);
   if (availableDates.length === 0 || members.length === 0) {
     return { assignments: [], quotas: [], maxPeoplePerDate: 1 };
   }
+
+  const safeDaysPerSession = Math.max(1, Math.min(15, Math.round(daysPerSession || 2)));
 
   const sessionCountByMember = new Map<string, number>();
   const dayCountByMember = new Map<string, number>();
@@ -68,14 +71,18 @@ export function generateRandomBazaarSchedule(params: {
   let dateIdx = 0;
   let lastMemberId = '';
 
-  // Phase 1: Rotate all active members in fresh random rounds of 2-day sessions across the month
+  // Phase 1: Rotate all active members in fresh random rounds of `safeDaysPerSession`-day sessions across the month
   while (dateIdx < availableDates.length && assignments.length < 62) {
     const roundMembers = nextShuffledRound(lastMemberId);
     for (const member of roundMembers) {
       if (dateIdx >= availableDates.length || assignments.length >= 62) break;
 
       const sessionNum = (sessionCountByMember.get(member.id) || 0) + 1;
-      const daysForSession = Math.min(2, availableDates.length - dateIdx, 62 - assignments.length);
+      const daysForSession = Math.min(
+        safeDaysPerSession,
+        availableDates.length - dateIdx,
+        62 - assignments.length,
+      );
 
       for (let k = 0; k < daysForSession; k += 1) {
         const dIdx = dateIdx + k;
@@ -95,16 +102,27 @@ export function generateRandomBazaarSchedule(params: {
     }
   }
 
-  // Phase 2: Ensure every member gets at least 2 sessions & 4 duty days even when
-  // active member count exceeds solo 2-day capacity for the remaining days (e.g. >= 8 members)
+  // Phase 2: Ensure every member reaches the minimum session/day guarantee even when
+  // active member count exceeds solo capacity for the remaining days of the month.
+  const targetMinSessions = safeDaysPerSession <= 2 ? 2 : 1;
+  const targetMinDays = Math.min(
+    targetMinSessions * safeDaysPerSession,
+    availableDates.length,
+  );
+
   for (const member of shuffle(members)) {
     while (
-      ((sessionCountByMember.get(member.id) || 0) < 2 ||
-        (dayCountByMember.get(member.id) || 0) < 4) &&
+      ((sessionCountByMember.get(member.id) || 0) < targetMinSessions ||
+        (dayCountByMember.get(member.id) || 0) < targetMinDays) &&
       assignments.length < 62
     ) {
       const currentDays = dayCountByMember.get(member.id) || 0;
-      const neededDays = Math.min(2, Math.max(1, 4 - currentDays), 62 - assignments.length);
+      const neededDays = Math.min(
+        safeDaysPerSession,
+        Math.max(1, targetMinDays - currentDays),
+        availableDates.length,
+        62 - assignments.length,
+      );
 
       let bestStart = -1;
       let bestScore = Infinity;
@@ -151,7 +169,7 @@ export function generateRandomBazaarSchedule(params: {
     memberId: m.id,
     memberName: m.displayName,
     bazaarCount: sessionCountByMember.get(m.id) || 0,
-    datesPerTurn: 2,
+    datesPerTurn: safeDaysPerSession,
   }));
 
   const maxPeoplePerDate = Math.max(1, Math.min(5, ...slotCounts));

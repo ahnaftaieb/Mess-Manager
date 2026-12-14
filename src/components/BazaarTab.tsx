@@ -31,6 +31,7 @@ import {
   MessConfig,
   MessMember,
   MonthCycle,
+  NEXT_MONTH_FIXED_BILL_ID,
   ScheduledBazaarSlot,
   SharedItemCategory,
   SharedMessItem,
@@ -155,6 +156,8 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
   // Random Bazaar Scheduler state
   const activeMembers = useMemo(() => members.filter((m) => m.active), [members]);
   const [startDay, setStartDay] = useState(1);
+  const [daysPerSessionInput, setDaysPerSessionInput] = useState('2');
+  const [draftDaysPerTurn, setDraftDaysPerTurn] = useState<number | null>(null);
   const [draftAssignments, setDraftAssignments] = useState<ScheduledBazaarSlot[] | null>(null);
   const [draftQuotas, setDraftQuotas] = useState<MemberBazaarQuota[] | null>(null);
   const [draftMaxPeople, setDraftMaxPeople] = useState<number | null>(null);
@@ -184,6 +187,8 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
     setDraftAssignments(null);
     setDraftQuotas(null);
     setDraftMaxPeople(null);
+    setDraftDaysPerTurn(null);
+    setDaysPerSessionInput(String(bazaarSchedule?.datesPerTurn || 2));
     setSwapIndexA(0);
     setSwapIndexB(1);
     setSwapFeedback('');
@@ -191,6 +196,14 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
     setFlaggingSharedId(null);
     setConfirmDeleteKey(null);
   }, [mess.id, month?.monthId, todayStr]);
+
+  useEffect(() => {
+    if (bazaarSchedule?.datesPerTurn && !draftAssignments) {
+      setDaysPerSessionInput(
+        String(Math.max(1, Math.min(15, Math.round(bazaarSchedule.datesPerTurn)))),
+      );
+    }
+  }, [bazaarSchedule?.datesPerTurn, draftAssignments]);
 
   const todaysMyDuties = useMemo(
     () =>
@@ -225,6 +238,12 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
     [month, startDay],
   );
 
+  const parsedDaysPerSession = Math.max(
+    1,
+    Math.min(15, Math.round(Number(daysPerSessionInput) || 2)),
+  );
+  const effectiveDaysPerSession =
+    draftDaysPerTurn ?? bazaarSchedule?.datesPerTurn ?? parsedDaysPerSession;
   const displayedAssignments = draftAssignments ?? bazaarSchedule?.assignments ?? [];
 
   const memberNameById = useMemo(
@@ -411,14 +430,17 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
 
   const handleGenerateRandom = () => {
     if (!month) return;
+    setDaysPerSessionInput(String(parsedDaysPerSession));
     const result = generateRandomBazaarSchedule({
       monthId: month.monthId,
       members: activeMembers.map((m) => ({ id: m.id, displayName: m.displayName })),
       startDay,
+      daysPerSession: parsedDaysPerSession,
     });
     setDraftAssignments(result.assignments);
     setDraftQuotas(result.quotas);
     setDraftMaxPeople(result.maxPeoplePerDate);
+    setDraftDaysPerTurn(parsedDaysPerSession);
     setSwapFeedback('');
   };
 
@@ -426,13 +448,20 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
     if (!month || isLocked || !isManager || displayedAssignments.length === 0) return;
     setSavingSchedule(true);
     try {
+      const turnDaysToSave = Math.max(
+        1,
+        Math.min(
+          15,
+          Math.round(draftDaysPerTurn ?? bazaarSchedule?.datesPerTurn ?? parsedDaysPerSession),
+        ),
+      );
       const quotasToSave: MemberBazaarQuota[] =
         draftQuotas ??
         scheduleMemberStats.map((s) => ({
           memberId: s.memberId,
           memberName: s.memberName,
           bazaarCount: s.sessions,
-          datesPerTurn: 2,
+          datesPerTurn: turnDaysToSave,
         }));
       const dateLoad = new Map<string, number>();
       for (const a of displayedAssignments) {
@@ -445,7 +474,7 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
       await saveBazaarSchedule({
         messId: mess.id,
         monthId: month.monthId,
-        datesPerTurn: 2,
+        datesPerTurn: turnDaysToSave,
         maxPeoplePerDate: computedMaxPeople,
         quotas: quotasToSave,
         assignments: displayedAssignments,
@@ -456,6 +485,7 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
       setDraftAssignments(null);
       setDraftQuotas(null);
       setDraftMaxPeople(null);
+      setDraftDaysPerTurn(null);
       setSwapFeedback('');
     } finally {
       setSavingSchedule(false);
@@ -662,10 +692,13 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
       newBillSplitMode === 'custom'
         ? sumShareMap(newBillCustomShares, payingMembersList)
         : Number(billAmount);
-    const payer =
-      billPaidBy === UNPAID_FIXED_BILL_ID
-        ? null
-        : members.find((m) => m.id === billPaidBy) || null;
+    const isSpecialPaidStatus =
+      billPaidBy === UNPAID_FIXED_BILL_ID || billPaidBy === NEXT_MONTH_FIXED_BILL_ID;
+    const payer = isSpecialPaidStatus
+      ? null
+      : members.find((m) => m.id === billPaidBy) || null;
+    const collectionStatus =
+      billPaidBy === NEXT_MONTH_FIXED_BILL_ID ? 'next_month' : 'unpaid';
     if (!amt || amt <= 0 || !billTitle.trim()) return;
     await addFixedBill({
       messId: mess.id,
@@ -673,6 +706,7 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
       title: billTitle.trim(),
       amount: amt,
       paidByMember: payer,
+      collectionStatus,
       category: billCategory,
       splitMode: newBillSplitMode,
       customShares: customSharesPayload,
@@ -761,10 +795,13 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
       editBillSplitMode === 'custom'
         ? sumShareMap(editBillCustomShares, payingMembersList)
         : Number(editBillAmount);
-    const payer =
-      editBillPaidBy === UNPAID_FIXED_BILL_ID
-        ? null
-        : members.find((m) => m.id === editBillPaidBy) || null;
+    const isSpecialEditStatus =
+      editBillPaidBy === UNPAID_FIXED_BILL_ID || editBillPaidBy === NEXT_MONTH_FIXED_BILL_ID;
+    const payer = isSpecialEditStatus
+      ? null
+      : members.find((m) => m.id === editBillPaidBy) || null;
+    const collectionStatus =
+      editBillPaidBy === NEXT_MONTH_FIXED_BILL_ID ? 'next_month' : 'unpaid';
     if (!amt || amt <= 0 || !editBillTitle.trim()) return;
     setSavingBillEdit(true);
     try {
@@ -775,6 +812,7 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
         title: editBillTitle.trim(),
         amount: amt,
         paidByMember: payer,
+        collectionStatus,
         category: editBillCategory,
         splitMode: editBillSplitMode,
         customShares: customSharesPayload,
@@ -1967,11 +2005,22 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
                 Random Bazaar Scheduler · বাজার রুটিন
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Every bazaar session covers <strong>2 consecutive days</strong> (e.g. 12th &amp; 13th, then next member 14th &amp; 15th). Members rotate in a fresh random order each round until the whole month is covered, with at least <strong>2 sessions (4 days)</strong> per member.
+                Every bazaar session covers{' '}
+                <strong>
+                  {parsedDaysPerSession} consecutive day{parsedDaysPerSession === 1 ? '' : 's'}
+                </strong>
+                . Members rotate in a fresh random order each round until the whole month is covered,
+                with at least{' '}
+                <strong>
+                  {parsedDaysPerSession <= 2
+                    ? `2 sessions (${parsedDaysPerSession * 2} days)`
+                    : `1 session (${parsedDaysPerSession} days)`}
+                </strong>{' '}
+                per member.
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                   Start Day of Month
@@ -1986,19 +2035,42 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
                   className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono tabular-nums disabled:opacity-60"
                 />
               </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                  Days per Session
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={15}
+                  disabled={!isManager || isLocked}
+                  value={daysPerSessionInput}
+                  onChange={(e) => setDaysPerSessionInput(e.target.value)}
+                  onBlur={() => setDaysPerSessionInput(String(parsedDaysPerSession))}
+                  className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono tabular-nums disabled:opacity-60"
+                />
+              </div>
               <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-center">
                 <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                   Days Covered
                 </span>
                 <span className="font-mono text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                  {monthDatesCount} day(s) · 2 days/session
+                  {monthDatesCount} day(s) · {effectiveDaysPerSession} day
+                  {effectiveDaysPerSession === 1 ? '' : 's'}/session
                 </span>
               </div>
             </div>
 
-            {monthDatesCount < activeMembers.length * 4 && activeMembers.length > 0 && (
+            {monthDatesCount <
+              activeMembers.length *
+                (parsedDaysPerSession <= 2 ? parsedDaysPerSession * 2 : parsedDaysPerSession) &&
+              activeMembers.length > 0 && (
               <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl px-3 py-2">
-                With {activeMembers.length} active members over {monthDatesCount} days, some dates automatically pair 2 shoppers so every member still gets at least 2 sessions (4 days).
+                With {activeMembers.length} active members over {monthDatesCount} days, some dates automatically pair 2 shoppers so every member still gets at least{' '}
+                {parsedDaysPerSession <= 2
+                  ? `2 sessions (${parsedDaysPerSession * 2} days)`
+                  : `1 session (${Math.min(parsedDaysPerSession, monthDatesCount)} days)`}
+                .
               </p>
             )}
 
@@ -2065,8 +2137,8 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     {draftAssignments
-                      ? 'Previewing random 2-day sessions — click Publish Schedule to save for all members'
-                      : 'Live published 2-day bazaar duty rotation for this month'}
+                      ? `Previewing random ${effectiveDaysPerSession}-day sessions — click Publish Schedule to save for all members`
+                      : `Live published ${effectiveDaysPerSession}-day bazaar duty rotation for this month`}
                   </p>
                 </div>
               </div>
@@ -2118,7 +2190,7 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
             {displayedAssignments.length === 0 ? (
               <div className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">
                 {isManager
-                  ? 'Click "Generate Random" to assign 2-day bazaar sessions randomly across the month.'
+                  ? `Click "Generate Random" to assign ${parsedDaysPerSession}-day bazaar sessions randomly across the month.`
                   : 'The Mess Manager has not published a bazaar schedule for this month yet.'}
               </div>
             ) : (
@@ -2370,6 +2442,9 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
                     <option value={UNPAID_FIXED_BILL_ID}>
                       To Be Paid (Goes to Settlement)
                     </option>
+                    <option value={NEXT_MONTH_FIXED_BILL_ID}>
+                      Collected for Next Month
+                    </option>
                     {members.map((m) => (
                       <option key={m.id} value={m.id}>
                         Already paid by {m.displayName}
@@ -2549,7 +2624,9 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
                           <p className="text-xs text-slate-500 dark:text-slate-400">
                             {bill.paidByMemberId === UNPAID_FIXED_BILL_ID || !bill.paidByMemberId
                               ? 'To Be Paid (Settlement)'
-                              : `Paid by ${resolveMemberName(bill.paidByMemberId, bill.paidByName)}`}{' '}
+                              : bill.paidByMemberId === NEXT_MONTH_FIXED_BILL_ID
+                                ? 'Collected for Next Month'
+                                : `Paid by ${resolveMemberName(bill.paidByMemberId, bill.paidByName)}`}{' '}
                             · {bill.category} ·{' '}
                             {isCustomBill
                               ? 'Custom per-member shares'
@@ -2659,6 +2736,9 @@ export const BazaarTab: React.FC<BazaarTabProps> = ({
                             >
                               <option value={UNPAID_FIXED_BILL_ID}>
                                 To Be Paid (Goes to Settlement)
+                              </option>
+                              <option value={NEXT_MONTH_FIXED_BILL_ID}>
+                                Collected for Next Month
                               </option>
                               {members.map((m) => (
                                 <option key={m.id} value={m.id}>

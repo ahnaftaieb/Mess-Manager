@@ -6,6 +6,7 @@ import {
   MessMember,
   MonthCalculationResult,
   MonthCycle,
+  NEXT_MONTH_FIXED_BILL_ID,
   UNPAID_FIXED_BILL_ID,
 } from '../types';
 import { formatMonthlySummaryText } from '../lib/calculations';
@@ -320,9 +321,13 @@ export const SettlementTab: React.FC<SettlementTabProps> = ({
             Weighted Meal Rate: {formatCurrency(calc.weightedMealRate, mess.currency)} / 1.00 unit ·{' '}
             {calc.totalFixedBills > 0
               ? `Fixed Bills: ${formatCurrency(calc.totalFixedBills, mess.currency)} (${
-                  calc.unpaidFixedBillsTotal > 0
-                    ? `${formatCurrency(calc.unpaidFixedBillsTotal, mess.currency)} to be paid`
-                    : 'all covered'
+                  calc.unpaidFixedBillsTotal > 0 && calc.collectedNextMonthFixedBillsTotal > 0
+                    ? `${formatCurrency(calc.unpaidFixedBillsTotal, mess.currency)} to be paid · ${formatCurrency(calc.collectedNextMonthFixedBillsTotal, mess.currency)} collected for next month`
+                    : calc.unpaidFixedBillsTotal > 0
+                      ? `${formatCurrency(calc.unpaidFixedBillsTotal, mess.currency)} to be paid`
+                      : calc.collectedNextMonthFixedBillsTotal > 0
+                        ? `${formatCurrency(calc.collectedNextMonthFixedBillsTotal, mess.currency)} collected for next month`
+                        : 'all covered'
                 })`
               : 'No fixed bills added'}
             {calc.totalSharedItemsApproved > 0
@@ -348,6 +353,8 @@ export const SettlementTab: React.FC<SettlementTabProps> = ({
                   const shortTitle = bill.title.split('·')[0].trim();
                   const isUnpaid =
                     !bill.paidByMemberId || bill.paidByMemberId === UNPAID_FIXED_BILL_ID;
+                  const isCollectedNextMonth =
+                    bill.paidByMemberId === NEXT_MONTH_FIXED_BILL_ID;
                   return (
                     <th
                       key={bill.id}
@@ -359,7 +366,9 @@ export const SettlementTab: React.FC<SettlementTabProps> = ({
                       <div className="text-[10px] font-normal text-slate-400 print:text-[8.5px] print:text-slate-500">
                         {isUnpaid
                           ? 'To Be Paid'
-                          : `Paid: ${memberNameById.get(bill.paidByMemberId) || bill.paidByName}`}
+                          : isCollectedNextMonth
+                            ? 'Collected for Next Month'
+                            : `Paid: ${memberNameById.get(bill.paidByMemberId) || bill.paidByName}`}
                       </div>
                     </th>
                   );

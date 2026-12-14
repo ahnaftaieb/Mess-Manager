@@ -19,6 +19,7 @@ export const DEFAULT_MEAL_TYPES: MealType[] = [
 export type FixedBillCategory = 'rent' | 'cook' | 'gas' | 'electricity' | 'wifi' | 'water' | 'other';
 
 export const UNPAID_FIXED_BILL_ID = '__unpaid__';
+export const NEXT_MONTH_FIXED_BILL_ID = '__next_month__';
 
 export type FixedBillSplitMode = 'equal' | 'custom';
 
@@ -257,6 +258,7 @@ export interface MonthCalculationResult {
   fixedBills: FixedBill[];
   totalFixedBills: number;
   unpaidFixedBillsTotal: number;
+  collectedNextMonthFixedBillsTotal: number;
   paidByMemberFixedBillsTotal: number;
   fixedSharePerMember: number;
   hasCustomFixedExemptions: boolean;

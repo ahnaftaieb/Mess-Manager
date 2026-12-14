@@ -255,7 +255,16 @@ export const MealsTab: React.FC<MealsTabProps> = ({
   };
 
   const handleBatchCopyYesterdayAll = async () => {
-    if (!month || isLocked || !isManager) return;
+    const canQuickFill = isManager || Boolean(currentMember?.active);
+    if (
+      !month ||
+      isLocked ||
+      pastDateLocked ||
+      !canQuickFill ||
+      (lunchCutoffPassed && dinnerCutoffPassed)
+    ) {
+      return;
+    }
     if (mealEligibleMembers.length === 0) {
       setBatchFeedback('All active members are currently marked Away.');
       setTimeout(() => setBatchFeedback(''), 3000);
@@ -265,13 +274,18 @@ export const MealsTab: React.FC<MealsTabProps> = ({
       .map((member) => {
         const prev = logsForYesterday[member.id];
         if (!prev) return null;
+        const existing = logsForDate[member.id];
         return {
           memberId: member.id,
-          lunchTypeId: prev.lunchTypeId || activeLunchMenu,
-          lunchQty: prev.lunchQty || 0,
-          dinnerTypeId: prev.dinnerTypeId || activeDinnerMenu,
-          dinnerQty: prev.dinnerQty || 0,
-          existingLog: logsForDate[member.id],
+          lunchTypeId: lunchCutoffPassed
+            ? (existing?.lunchTypeId || activeLunchMenu)
+            : (prev.lunchTypeId || activeLunchMenu),
+          lunchQty: lunchCutoffPassed ? (existing?.lunchQty ?? 0) : (prev.lunchQty || 0),
+          dinnerTypeId: dinnerCutoffPassed
+            ? (existing?.dinnerTypeId || activeDinnerMenu)
+            : (prev.dinnerTypeId || activeDinnerMenu),
+          dinnerQty: dinnerCutoffPassed ? (existing?.dinnerQty ?? 0) : (prev.dinnerQty || 0),
+          existingLog: existing,
         };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
@@ -303,7 +317,17 @@ export const MealsTab: React.FC<MealsTabProps> = ({
   };
 
   const handleBatchSetAllOnePlusOne = async () => {
-    if (!month || isLocked || !isManager || activeMembers.length === 0) return;
+    const canQuickFill = isManager || Boolean(currentMember?.active);
+    if (
+      !month ||
+      isLocked ||
+      pastDateLocked ||
+      !canQuickFill ||
+      (lunchCutoffPassed && dinnerCutoffPassed) ||
+      activeMembers.length === 0
+    ) {
+      return;
+    }
     if (mealEligibleMembers.length === 0) {
       setBatchFeedback('All active members are currently marked Away.');
       setTimeout(() => setBatchFeedback(''), 3000);
@@ -315,14 +339,21 @@ export const MealsTab: React.FC<MealsTabProps> = ({
         messId: mess.id,
         monthId: month.monthId,
         date: selectedDate,
-        entries: mealEligibleMembers.map((m) => ({
-          memberId: m.id,
-          lunchTypeId: activeLunchMenu,
-          lunchQty: 1,
-          dinnerTypeId: activeDinnerMenu,
-          dinnerQty: 1,
-          existingLog: logsForDate[m.id],
-        })),
+        entries: mealEligibleMembers.map((m) => {
+          const existing = logsForDate[m.id];
+          return {
+            memberId: m.id,
+            lunchTypeId: lunchCutoffPassed
+              ? (existing?.lunchTypeId || activeLunchMenu)
+              : activeLunchMenu,
+            lunchQty: lunchCutoffPassed ? (existing?.lunchQty ?? 0) : 1,
+            dinnerTypeId: dinnerCutoffPassed
+              ? (existing?.dinnerTypeId || activeDinnerMenu)
+              : activeDinnerMenu,
+            dinnerQty: dinnerCutoffPassed ? (existing?.dinnerQty ?? 0) : 1,
+            existingLog: existing,
+          };
+        }),
         actorUid: actor.uid,
       });
       setBatchFeedback(
@@ -623,10 +654,13 @@ export const MealsTab: React.FC<MealsTabProps> = ({
           </div>
         )}
 
-        {isManager && !isLocked && activeMembers.length > 0 && (
+        {(isManager || Boolean(currentMember?.active)) &&
+          !isLocked &&
+          !pastDateLocked &&
+          activeMembers.length > 0 && (
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
-              <span>Manager Quick Fill ({selectedDate}):</span>
+              <span>Quick Fill ({selectedDate}):</span>
               {awayMembersCount > 0 && (
                 <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
                   {awayMembersCount} away skipped
@@ -641,7 +675,11 @@ export const MealsTab: React.FC<MealsTabProps> = ({
               )}
               <button
                 type="button"
-                disabled={batchBusy || mealEligibleMembers.length === 0}
+                disabled={
+                  batchBusy ||
+                  mealEligibleMembers.length === 0 ||
+                  (lunchCutoffPassed && dinnerCutoffPassed)
+                }
                 onClick={() => void handleBatchCopyYesterdayAll()}
                 className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
               >
@@ -650,7 +688,11 @@ export const MealsTab: React.FC<MealsTabProps> = ({
               </button>
               <button
                 type="button"
-                disabled={batchBusy || mealEligibleMembers.length === 0}
+                disabled={
+                  batchBusy ||
+                  mealEligibleMembers.length === 0 ||
+                  (lunchCutoffPassed && dinnerCutoffPassed)
+                }
                 onClick={() => void handleBatchSetAllOnePlusOne()}
                 className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
               >
@@ -669,7 +711,7 @@ export const MealsTab: React.FC<MealsTabProps> = ({
             const isAway = Boolean(member.mealPaused);
             const canToggleAway = !isLocked && (isManager || isSelf);
             const canEdit =
-              !isLocked && !pastDateLocked && (isManager || isSelf);
+              !isLocked && !pastDateLocked && (isManager || Boolean(currentMember?.active));
             const lunchQty = log?.lunchQty ?? 0;
             const dinnerQty = log?.dinnerQty ?? 0;
             const lunchTypeId = log?.lunchTypeId || activeLunchMenu;
